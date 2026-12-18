@@ -36,4 +36,14 @@ export type Fighter = {
   attacks: number
   rage: number
   expires?: number
+  barrier?: { amount: number; expires: number }
+}
+
+export type Trigger = '分身' | '护甲分身' | '护盾' | '连击' | '铁甲连击' | '孵化' | '狂暴' | '王者强化'
+
+export type RecordEntry = {
+  owner: number
+  trigger: Trigger
+  time: number
+  text: string
 }

@@ -17,9 +17,9 @@ export const rulesV1 = {
   growth: { hp: 50, attack: 6, pigHp: 40, beeAttack: 1 },
   armor: { base: 0.18, extra: 0.12, cap: 0.55 },
   turtle: { period: 4, shield: 16, extra: 9 },
-  combo: { every: 3, extra: 0.5, cap: 3, shield: 8, shieldPerLevel: 1 },
+  combo: { every: 3, extra: 0.5, cap: 3, shield: 8, shieldPerLevel: 1, duration: 2 },
   rage: { attack: 4, extra: 2, cap: 5, kingBonus: 10 },
-  clone: { duration: 5, ratio: 0.4, extra: 0.15, cap: 1, shield: 30 },
+  clone: { duration: 3, ratio: 0.4, extra: 0.15, cap: 1, shield: 30 },
   chick: { hp: 26, attack: 6, cap: 3 },
   stages: {
     3: { hp: 165, attack: 21, interval: 1, limit: 8, names: ['荆棘球', '泥团怪', '石头精'] },
@@ -36,7 +36,8 @@ export const rulesV1 = {
 export function encounter(stage: Stage, seed: number) {
   const base = rulesV1.stages[stage]
   const offset = seed - 1
-  const index = (offset + Math.floor(offset / stage)) % rulesV1.variants.length
+  const count = rulesV1.variants.length
+  const index = (offset % count + Math.floor(offset / stage) % count) % count
   const variant = rulesV1.variants[index]!
   return {
     name: base.names[index]!,
