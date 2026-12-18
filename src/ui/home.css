@@ -11,7 +11,7 @@ h1 span:nth-child(5) {transform:rotate(9deg) translateY(.1em);color:#fff6cf}
 .showcase::before {left:26%;width:48%}
 .cast i {position:absolute;width:23%;isolation:isolate;bottom:23%;left:10%;transform:rotate(-8deg)}
 .cast i:nth-child(2) {left:26%;bottom:38%;transform:rotate(-11deg);width:22%}
-.cast i:nth-child(3) {left:39%;bottom:32%;width:24%;transform:rotate(4deg);z-index:1}
+.cast i:nth-child(3) {left:39%;bottom:49%;width:24%;transform:rotate(4deg);z-index:1}
 .cast i:nth-child(4) {left:3%;bottom:1%;width:21%;transform:rotate(-4deg)}
 .cast i:nth-child(5) {left:69%;bottom:4%;width:25%;transform:rotate(6deg)}
 .cast i:nth-child(6) {left:62%;bottom:46%;width:20%;transform:rotate(15deg)}
@@ -28,7 +28,7 @@ h1 span:nth-child(5) {transform:rotate(9deg) translateY(.1em);color:#fff6cf}
 @media (max-aspect-ratio: 2/3) {
   .home {gap:7svh}
   .showcase {aspect-ratio:1.48}
-  .cast i:nth-child(3) {bottom:26%;width:27%;left:37%}
+  .cast i:nth-child(3) {bottom:44%;width:27%;left:37%}
   .cast i:nth-child(2) {bottom:32%;left:21%;width:24%}
   .cast i:nth-child(6) {bottom:42%;width:24%}
   .cast i:first-child {left:4%;bottom:24%}
