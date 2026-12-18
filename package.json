@@ -1,0 +1,14 @@
+{
+  "name": "project-ten",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@fontsource/zcool-kuaile": "^5.2.5",
+    "lucide": "^0.468.0"
+  },
+  "devDependencies": {
+    "typescript": "~5.8.3",
+    "vite": "^6.4.1"
+  }
+}
