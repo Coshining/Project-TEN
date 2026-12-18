@@ -24,7 +24,7 @@ export function restart(game: Game, same: boolean): Game {
   let seed = game.seed
   if (!same) {
     do {
-      seed = seed >= 0xffffffff ? 1 : seed + 1
+      seed = 2 + Math.floor(Math.random() * 0xfffffffe)
     } while (generate(seed).every((kind, index) => game.deck[index] === kind))
   }
   const next = create(seed, same ? '原班再试' : '换十只')
