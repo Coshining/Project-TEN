@@ -1,0 +1,36 @@
+:root {
+  --ink: #482a22;
+  --paper: #fff9e2;
+  --display: 'ZCOOL KuaiLe','Microsoft Yahei',sans-serif;
+  color: var(--ink);
+  font: 700 16px/1.45 'PingFang SC','Microsoft Yahei',sans-serif;
+  background: #94dc6b;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+* {box-sizing:border-box}
+body,h1,h2,p {margin:0}
+.world {position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#game {position:relative;min-height:100dvh;display:grid;justify-items:center;align-items:center;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button {cursor:pointer;color:inherit;font:inherit;touch-action:manipulation;padding:0;min-height:44px;min-width:44px;background:none;border:none}
+button:focus-visible {outline:4px solid #046da3;outline-offset:4px}
+.creature {display:block;width:100%;height:auto;overflow:visible;pointer-events:none}
+.lucide {width:1.15em;height:1.15em;vertical-align:-.2em;stroke-width:2.6;flex:none}
+button .lucide,h2 .lucide,p .lucide,.row span .lucide,strong .lucide {margin-right:.3em}
+.board,.plain,.primary,.circle {border:3px solid var(--ink);background:var(--paper);border-radius:24px;box-shadow:inset 0 -5px #f6d399,0 4px var(--ink),0 9px 0 #60301220}
+.board {padding:16px}
+.circle {position:absolute;right:14px;top:14px;width:46px;height:46px;display:grid;place-items:center;z-index:4}
+.circle .lucide {margin:0;font-size:23px}
+.primary,.plain {padding:8px 22px;display:flex;align-items:center;justify-content:center;min-height:48px}
+.primary {background:linear-gradient(#ffe76c,#ffbc27);font:26px var(--display);-webkit-text-stroke:.6px;border-radius:32px;box-shadow:inset 0 4px #fff391,inset 0 -6px #f39718,0 4px var(--ink),0 9px #56351728;min-height:58px}
+button:is(.primary,.plain,.circle):hover {filter:brightness(1.06)}
+button:is(.primary,.plain,.circle):active {transform:translateY(3px);box-shadow:inset 0 -4px #e7993c,0 1px var(--ink)}
+h2 {font:clamp(23px,6vw,32px) var(--display);-webkit-text-stroke:.5px}
+dialog {color:inherit;width:min(88vw,350px)}
+dialog.board {padding:28px 22px;text-align:left}
+dialog::backdrop {background:#23344075}
+dialog p {margin:28px 0;line-height:1.75}
+dialog .primary {width:100%}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after {animation:none!important;transition:none!important}
+}

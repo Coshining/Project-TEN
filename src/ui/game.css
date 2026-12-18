@@ -1,0 +1,75 @@
+.draft,.arena {width:min(100%,560px);min-height:100svh;display:flex;flex-direction:column;padding:clamp(12px,3svh,32px) 10px 24px;gap:12px}
+.row {display:flex;align-items:center;justify-content:space-between;gap:6px}
+.row strong,.star strong {font:22px var(--display);-webkit-text-stroke:.45px}
+.row span {font-size:14px}
+.progress {display:flex;gap:4px;margin:12px 0 3px}
+.progress i {flex:1;height:12px;background:#ebdab7;border-radius:6px}
+.progress i:nth-child(3),.progress i:nth-child(6) {margin-right:6px}
+.progress .done {background:#69c854}
+.progress .current {background:#ffb029;outline:2px solid #7c4623}
+.roster {flex:1;display:grid;align-content:center;gap:clamp(14px,4svh,32px);text-align:center}
+.roster h2 {text-shadow:0 2px 0 white;paint-order:stroke fill;-webkit-text-stroke:4px white}
+.members {display:flex;flex-wrap:wrap;justify-content:center;row-gap:14px}
+.member {width:20%;display:grid;justify-items:center;align-content:end;font-size:clamp(11px,2.8vw,14px);gap:4px;transition:translate .17s;grid-template-columns:100%}
+.member:hover {translate:0 -5px}
+.member:active {scale:.94}
+.member .creature {width:91%;filter:drop-shadow(0 4px 0 #35783250)}
+.level,.tip {border-radius:30px;background:var(--paper);border:2px solid var(--ink);white-space:nowrap;padding:2px 4px}
+.level {background:var(--ink);color:white}
+.tip {box-shadow:0 2px var(--ink);display:flex;align-items:center;justify-content:center}
+.tip .lucide {margin-right:1px;width:1em;color:#a4420b}
+.roster:is([data-size='1'],[data-size='2'],[data-size='3']) .member {width:33%;max-width:160px;font-size:clamp(14px,3vw,17px);gap:8px}
+.roster[data-size='1'] .member {width:55%;max-width:210px}
+.roster[data-size='4'] .member {width:25%}
+.newcomer {margin-bottom:12px;justify-content:flex-start;gap:10px}
+.newcomer>.creature {width:clamp(62px,10svh,90px)}
+.newcomer p {font-size:clamp(12px,3.4vw,16px);margin-top:4px}
+.newcomer small {margin-left:auto;display:grid;justify-items:center;font-size:12px}
+.newcomer small .creature {width:38px}
+.draft footer {padding:10px 14px 16px}
+.draft .primary {width:100%}
+.reward {display:grid;justify-items:center;gap:18px;animation:appear .23s ease-out;text-align:center}
+.reward .creature {width:min(52vw,28svh,240px);filter:drop-shadow(0 10px 0 #61903744)}
+.reward p,.events span {background:var(--ink);color:white;padding:6px 14px;border-radius:16px}
+.reward h2,.reward strong {paint-order:stroke fill;-webkit-text-stroke:6px var(--paper);font:clamp(30px,7vw,48px) var(--display)}
+.reward.reveal .creature {animation:evolve .8s ease-out both}
+@keyframes appear {from{scale:.84;opacity:.35}}
+@keyframes evolve {0%{scale:.7;filter:brightness(3)}60%{scale:1.1;filter:drop-shadow(0 0 24px gold)}}
+.arena {text-align:center;justify-content:space-between;align-items:center}
+.arena header {width:100%}
+.arena time {font-size:19px}
+.enemy {width:min(38vw,22svh,180px);--motion:14px}
+.allies {width:100%;display:flex;justify-content:center;flex-wrap:wrap;row-gap:10px;--motion:-14px}
+.allies .fighter {width:calc(100% / var(--columns));max-width:18svh;font-size:12px}
+.fighter .creature {width:88%;margin:auto}
+.fighter span {display:block;margin-top:4px;text-shadow:1px 1px white}
+.fighter b {color:#1653a6}
+.fighter.out {opacity:.42;filter:grayscale(1)}
+.fighter.strike .creature {animation:strike .2s ease-out}
+@keyframes strike {50%{translate:0 var(--motion);scale:1.1}}
+.life {width:88%;background:#694435;border:2px solid var(--ink);border-radius:8px;margin:auto;overflow:hidden}
+.life div {height:7px;background:#69ed57}
+.enemy .life div {height:10px;background:#fb5f54}
+.events {min-height:72px;display:grid;align-content:center;justify-items:center;gap:4px;font-size:14px}
+.result {width:min(94vw,435px);margin:20px 0;display:grid;gap:14px;text-align:center;animation:appear .25s ease-out}
+.star {display:flex;align-items:center;gap:12px;text-align:left;font-size:14px}
+.star .creature {width:30%;flex:none}
+.star p {margin-top:4px}
+.squad {display:flex;flex-wrap:wrap;justify-content:center}
+.squad span {width:20%;max-width:64px;font-size:13px}
+.squad .creature {width:75%;margin:auto}
+.journal {background:#f9ecc6;border-radius:16px;padding:10px;font-size:14px;text-align:left;line-height:1.7;max-height:21svh;overflow:auto}
+.interest {color:#7c4c2e;text-decoration:underline;text-underline-offset:4px;font-size:14px}
+@media (max-width:430px) {
+  .tip {padding:3px 1px;border-width:1px;font-size:11px}
+  .newcomer {gap:4px}
+  .draft header {padding:12px 10px}
+  .row span {font-size:13px}
+}
+@media (max-height:680px) {
+  .draft,.arena {gap:8px;padding-block:10px 16px}
+  .roster {gap:10px}
+  .members {row-gap:8px}
+  .member .creature {max-height:14svh}
+  .newcomer {margin-bottom:6px}
+}
