@@ -16,10 +16,28 @@ export type Frame = {
   units: Unit[]
   events: string[]
   attackers: number[]
+  effects: CombatEffect[]
+}
+
+export type CombatEffect = {
+  kind: 'attack' | 'heavy' | 'shield' | 'death' | 'summon'
+  source: number
+  target: number
+  damage: number
+  blocked: number
+  text: string
+}
+
+export type DamageEntry = {
+  memberId: number
+  name: string
+  kind: Species
+  damage: number
 }
 
 export type Battle = {
   frames: Frame[]
+  damages: DamageEntry[]
   result: '胜利' | '失败' | '平局' | '未通关'
   fact: string
   star: number

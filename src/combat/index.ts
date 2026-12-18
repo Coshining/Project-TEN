@@ -1,13 +1,19 @@
 import type { Member, Stage } from '../game/model'
 import { Field } from './field'
-import { encounter, enemy, rulesV1 } from './rules'
+import { encounter, enemy, rulesV1, type EnemyInfo } from './rules'
 import { summarize } from './summary'
 import type { Battle, Frame } from './types'
 
-export type { Battle, Frame, Unit } from './types'
+export type { Battle, CombatEffect, DamageEntry, Frame, Unit } from './types'
+export type { EnemyInfo } from './rules'
+
+export function enemyInfo(stage: Stage, seed: number): EnemyInfo {
+  const {name,ability,hp,attack,interval,limit}=encounter(stage,seed)
+  return {stage,name,ability,hp,attack,interval,limit}
+}
 
 export function enemyName(stage: Stage, seed: number): string {
-  return encounter(stage, seed).name
+  return enemyInfo(stage,seed).name
 }
 
 export function simulate(team: Member[], stage: Stage, seed: number): Battle {
@@ -24,5 +30,5 @@ export function simulate(team: Member[], stage: Stage, seed: number): Battle {
       break
     }
   }
-  return { frames, result, limit: stats.limit, ...summarize(field.allies, field.records) }
+  return { frames, result, limit: stats.limit, damages: field.damageRanking(), ...summarize(field.allies, field.records) }
 }

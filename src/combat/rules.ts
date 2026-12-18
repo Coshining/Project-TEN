@@ -3,6 +3,7 @@ import type { Fighter, Unit } from './types'
 
 type Stats = { hp: number; attack: number; interval: number }
 type Encounter = Stats & { limit: number; names: readonly [string, string, string] }
+export type EnemyInfo = Stats & { stage: Stage; limit: number; name: string; ability: string }
 
 export const rulesV1 = {
   step: 0.5,
@@ -33,18 +34,20 @@ export const rulesV1 = {
   ],
 } as const
 
-export function encounter(stage: Stage, seed: number) {
+export function encounter(stage: Stage, seed: number): EnemyInfo {
   const base = rulesV1.stages[stage]
   const offset = seed - 1
   const count = rulesV1.variants.length
   const index = (offset % count + Math.floor(offset / stage) % count) % count
   const variant = rulesV1.variants[index]!
   return {
+    stage,
     name: base.names[index]!,
     limit: base.limit,
     hp: Math.round(base.hp * variant.hp),
     attack: Math.round(base.attack * variant.attack),
     interval: base.interval,
+    ability: '攻击队伍最前方的存活队员',
   }
 }
 
