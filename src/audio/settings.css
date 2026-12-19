@@ -1,0 +1,68 @@
+.audio-settings {
+  position: fixed;
+  z-index: 10;
+  top: env(safe-area-inset-top, 0px);
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.audio-settings button[data-audio] {
+  --face: #fff9e2;
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  color: #482a22;
+  background: var(--face);
+  border: 3px solid #482a22;
+  border-radius: 50%;
+  box-shadow: inset 0 -4px #f6d399, 0 3px #482a22, 0 7px #60301220;
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.audio-settings button[data-audio] svg {
+  width: 23px;
+  height: 23px;
+  margin: 0;
+  stroke-width: 2.6;
+  pointer-events: none;
+}
+
+.audio-settings button[data-audio][aria-pressed="false"] {
+  --face: #eadabe;
+  box-shadow: inset 0 -4px #d5ba93, 0 3px #482a22, 0 7px #60301220;
+}
+
+.audio-settings button[aria-pressed="false"]::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 30px;
+  height: 3px;
+  border-radius: 3px;
+  transform: translate(-50%, -50%) rotate(-45deg);
+  background: currentColor;
+  box-shadow: 0 0 0 1.5px var(--face);
+  pointer-events: none;
+}
+
+.audio-settings button:focus-visible {
+  outline: 3px solid #046da3;
+  outline-offset: 4px;
+}
+
+.audio-settings button[data-audio]:active {
+  transform: translateY(2px);
+}
