@@ -1,0 +1,9 @@
+{
+  "appid": "touristappid",
+  "projectname": "Project-TEN",
+  "compileType": "game",
+  "setting": {
+    "es6": false,
+    "minified": false
+  }
+}
