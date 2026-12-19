@@ -5,6 +5,7 @@ import { parcel } from '../art/parcel'
 import { enemyInfo, type Battle } from '../combat'
 import { preview, type Game } from '../game'
 import type { Member, Species, Stage } from '../game/model'
+import { abilities, chips } from './draft/abilities'
 import { battleReport, reportTools, type BattleReportData } from './reports'
 
 export function icon(shape: IconNode) {
@@ -26,8 +27,6 @@ const special: Record<NonNullable<Member['form']>, string> = {
   双生甲猪: '开场分身获得一层护盾',
   万鸡之王: '自己的召唤物阵亡时，额外强化本体',
 }
-const traitLabel: Record<Species, string> = { 鸡:'孵化',猪:'生命',龟:'护甲',蜂:'连击',狼:'狂暴',兔:'分身' }
-const innateLabel:Record<Species,string> = { 鸡:'孵化',猪:'多血',龟:'护盾',蜂:'攻速',狼:'狂暴',兔:'分身' }
 const friends: Species[] = ['狼','兔','鸡','龟','猪','蜂']
 
 export function enemyDialog(seed: number, stage: Stage) {
@@ -60,16 +59,12 @@ export function stageTitle(stage: Stage) {
 function card(member: Member, current: Species) {
   const label = preview(member,current)
   const glyph = label === '仅加属性' ? Plus : skills[current][0]
-  const extras = Object.entries(member.traits).filter(([,rank])=>rank)
-  const tags = [{name:innateLabel[member.kind],rank:member.innate},...extras.map(([kind,rank])=>({name:traitLabel[kind as Species],rank:rank??0}))]
-  const visible = tags.slice(0,2)
-  return `<div class="member-wrap"><div class="ability-chips" aria-label="${tags.map(tag=>`${tag.name}${tag.rank>1?tag.rank:''}`).join('、')}">
-      ${visible.map((tag,index)=>`<span class="ability-tag ${index===0?'innate':''}">${tag.name}${tag.rank>1?tag.rank:''}</span>`).join('')}
-      ${tags.length>visible.length?`<span class="ability-more">+${tags.length-visible.length}</span>`:''}</div>
-    <button class="member" data-target="${member.id}" aria-label="融合给${member.form??member.kind}，${label}">
-      <span class="level">${member.kind} ${member.level}级</span>${creature(member.kind,member)}
-      <span class="tip">${icon(glyph)}${label}</span></button>
-    <button class="inspect" data-inspect="${member.id}" aria-label="查看${member.kind}队员能力">${icon(Info)}</button></div>`
+  const name = member.form ?? member.kind
+  return `<div class="member-wrap">${chips(member)}
+    <button class="inspect" data-inspect="${member.id}" aria-haspopup="dialog" aria-label="查看${name} ${member.level}级队员能力">
+      <span class="level">${member.kind} ${member.level}级${icon(Info)}</span></button>
+    <button class="member" data-target="${member.id}" aria-label="融合给${name}，${label}">
+      ${creature(member.kind,member)}<span class="tip">${icon(glyph)}${label}</span></button></div>`
 }
 
 export function draft(game: Game,reports:BattleReportData[] = []) {
@@ -77,16 +72,17 @@ export function draft(game: Game,reports:BattleReportData[] = []) {
   const stage: Stage = count < 3 ? 3 : count < 6 ? 6 : 10
   const remaining=stage-count-1
   const encounter=enemyInfo(stage,seed)
-  const warning=remaining>0?`还需 ${remaining} 次选择后`:'本只分配后'
+  const warning = remaining > 0 ? `本只分配后还剩 ${remaining} 只` : '本只分配后'
   const current = deck[count]
   const next = deck[count+1]
   const marks = deck.map((_,index)=>`<i class="${index<count?'done':index===count?'current':''}"></i>`).join('')
   return `<section class="draft">
     <header class="board"><div class="row"><strong>第 ${count+1} / 10 只</strong>
-      <button class="enemy-link" data-enemy="${stage}">${icon(Swords)}${warning} · ${encounter.name}</button></div>
-      <div class="progress">${marks}</div>${reportTools(reports)}</header>
+      <span class="enemy-warning">${warning}</span>
+      <button class="enemy-link" data-enemy="${stage}" aria-haspopup="dialog">${encounter.name}</button></div>
+      <div class="progress">${marks}</div>
+      <div class="draft-tools"><h2>${icon(MousePointerClick)}点队员融合</h2>${reportTools(reports)}</div></header>
     <div class="roster" data-size="${team.length}">
-      <h2>${icon(MousePointerClick)}点队员融合</h2>
       <div class="members">${team.map(member=>card(member,current)).join('')}</div>
     </div>
     <footer class="board"><div class="row newcomer">
@@ -131,9 +127,8 @@ export function result(game: Game,battle: Battle,reports:BattleReportData[] = []
 }
 
 export function abilityDialog(member: Member) {
-  const traits=Object.entries(member.traits).filter(([,rank])=>rank)
-  const lines=[{kind:member.kind,rank:member.innate,label:innateLabel[member.kind],description:skills[member.kind][1]},...traits.map(([kind,rank])=>({kind:kind as Species,rank:rank??0,label:traitLabel[kind as Species],description:skills[kind as Species][2]}))]
-  const skillsText=lines.map(({kind,rank,label,description})=>`<p><strong>${label}${rank>1?` ${rank}级`:''}</strong>　${description}</p>`).join('')
+  const skillsText = abilities(member).map(({kind,rank,name})=>
+    `<p><strong>${name} ${rank}级</strong>　${skills[kind][kind===member.kind?1:2]}</p>`).join('')
   return popup(`${member.form??member.kind} · ${member.level}级`,
     `<div class="ability-profile">${creature(member.kind,member)}${skillsText}${member.form?`<p><strong>特殊形态</strong>　${special[member.form]}</p>`:''}</div>`)
 }

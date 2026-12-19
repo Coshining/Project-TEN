@@ -1,32 +1,49 @@
-.draft {width:min(100%,560px);min-height:100svh;display:flex;flex-direction:column;padding:64px 10px 24px;gap:12px}
+.draft {width:min(100%,560px);min-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));display:flex;flex-direction:column;padding:64px 10px 20px;gap:12px}
+.draft header {padding:8px 14px 12px}
+.draft header .row {flex-wrap:wrap;row-gap:0}
+.draft header strong {font-size:clamp(17px,5vw,22px);white-space:nowrap}
 .row {display:flex;align-items:center;justify-content:space-between;gap:6px}
 .row strong,.star strong {font:22px var(--display);-webkit-text-stroke:.45px}
 .row > span {font-size:14px}
-.enemy-link {min-width:0;min-height:44px;border-radius:16px;background:#fff170;border:2px solid #834519;color:#73371e;padding:4px 8px;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;font-size:clamp(12px,3.6vw,15px);font-weight:900;box-shadow:0 3px #60301235}
-.enemy-link .lucide {width:15px}
-.progress {display:flex;gap:4px;margin:12px 0 3px}
+.row .enemy-warning {margin-left:auto;font-size:clamp(12px,3.5vw,15px);color:#704b36}
+.enemy-link {border-radius:15px;background:#fff170;border:2px solid #834519;color:#73371e;padding:4px 8px;text-decoration:underline 2px;text-underline-offset:3px;font-size:clamp(14px,3.7vw,16px);font-weight:900;box-shadow:0 2px #60301235}
+.progress {display:flex;gap:4px;margin:9px 0 3px}
 .progress i {flex:1;height:12px;background:#ebdab7;border-radius:6px}
 .progress i:nth-child(3),.progress i:nth-child(6) {margin-right:6px}
 .progress .done {background:#69c854}
 .progress .current {background:#ffb029;outline:2px solid #7c4623}
-.roster {flex:1;display:grid;align-content:center;gap:clamp(14px,4svh,32px);text-align:center}
-.roster h2 {text-shadow:0 2px 0 white;paint-order:stroke fill;-webkit-text-stroke:4px white}
+.draft-tools {display:flex;align-items:center;justify-content:center}
+.draft-tools h2 {margin-top:9px;font-size:clamp(19px,5vw,23px)}
+.roster {flex:1;display:grid;grid-template-columns:100%;align-content:center;text-align:center}
 .members {display:flex;flex-wrap:wrap;justify-content:center;row-gap:14px}
-.member-wrap {width:20%;position:relative;display:grid;justify-items:center;align-content:end;padding-top:24px}
-.member {width:100%;display:grid;justify-items:center;align-content:end;font-size:clamp(11px,2.8vw,14px);gap:4px;transition:translate .17s;grid-template-columns:100%}
-.member:hover {translate:0 5px}
+.member-wrap {width:20%;display:grid;grid-template-columns:100%;justify-items:center;align-content:end;container-type:inline-size}
+.member,.inspect {width:calc(100% - 4px);min-height:44px;min-width:44px;display:grid;place-items:center;grid-template-columns:100%;border-radius:12px}
+.member {font-size:14px;gap:4px;padding-bottom:2px}
+.member:hover .tip,.inspect:hover .level {border-color:#c56312}
 .member:active {scale:.94}
-.member .creature {width:91%;filter:drop-shadow(0 4px 0 #35783250)}
-.level,.tip {border-radius:30px;background:var(--paper);border:2px solid var(--ink);white-space:nowrap;padding:2px 4px}
-.level {background:var(--ink);color:white}
-.tip {box-shadow:0 2px var(--ink);display:flex;align-items:center;justify-content:center}
+.member .creature {width:min(92%,23svh);filter:drop-shadow(0 3px 0 #35783250)}
+.level,.tip {display:inline-flex;align-items:center;justify-content:center;border-radius:30px;background:var(--paper);border:2px solid var(--ink);white-space:nowrap;padding:2px 5px}
+.level {background:var(--ink);color:white;gap:4px;font-size:14px}
+.inspect .lucide {width:17px;height:17px;margin:0;color:#fff170}
+.tip {box-shadow:0 2px var(--ink)}
 .tip .lucide {margin-right:1px;width:1em;color:#a4420b}
-.ability-chips {position:absolute;top:0;left:0;right:0;display:flex;justify-content:flex-start;gap:3px;height:25px;overflow:visible}
-.ability-tag,.ability-more {border:1.5px solid #5e3b23;border-radius:10px;padding:1px 4px;background:#fff5c9;font:11px/1.5 var(--display);white-space:nowrap;box-shadow:0 2px #53392440}
+.ability-chips {display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;font-size:12px;line-height:1.4}
+.ability-tag,.ability-more {border:1px solid #5e3b23;border-radius:7px;padding:1px 3px;background:#fff5c9;box-shadow:0 1px #53392440}
 .ability-tag.innate {background:#d7fac2}
 .ability-more {background:#fff8e8;color:#744126}
-.inspect {position:absolute;top:2px;right:-6px;display:grid;place-items:center;background:#fffdf0;border:2px solid #62422b;border-radius:50%;width:28px;min-width:28px;height:28px;min-height:28px;z-index:2}
-.inspect .lucide {width:15px}
+.ability-chips .compact {display:none}
+@container (max-width:109px) {
+  .ability-chips .extra {display:none}
+  .ability-chips .compact {display:block}
+  .member {font-size:12px}
+}
+@container (max-width:79px) {
+  .ability-chips,.member {font-size:11px}
+  .ability-tag,.ability-more {padding-inline:2px}
+  .level {padding-inline:3px;gap:2px;font-size:12px}
+  .inspect .lucide {width:15px;height:15px}
+  .tip {padding:2px 1px;border-width:1px}
+}
 .roster:is([data-size='1'],[data-size='2'],[data-size='3']) .member-wrap {width:33%;max-width:160px}
 .roster[data-size='1'] .member-wrap {width:55%;max-width:210px}
 .roster[data-size='4'] .member-wrap {width:25%}
@@ -67,17 +84,21 @@
 .enemy-profile>span {width:136px;justify-self:center}
 .enemy-profile p,.ability-profile p {margin:0}
 .ability-profile>.creature {width:104px;justify-self:center}
-.enemy-link:focus-visible,.inspect:focus-visible {outline:4px solid #046da3;outline-offset:2px}
+.enemy-link:focus-visible,.inspect:focus-visible,.member:focus-visible {outline:3px solid #046da3;outline-offset:-2px}
 @media (max-width:430px) {
-  .tip {padding:3px 1px;border-width:1px;font-size:11px}
   .newcomer {gap:4px}
-  .draft header {padding:12px 10px}
-  .row span {font-size:13px}
+  .draft header {padding:6px 9px 10px}
 }
-@media (max-height:680px) {
+@media (max-height:800px) {
   .draft {gap:8px;padding-bottom:16px}
-  .roster {gap:10px}
+  .draft header {padding-block:4px 8px}
+  .progress {margin:6px 0 0}
+  .progress i {height:9px}
   .members {row-gap:8px}
-  .member .creature {max-height:14svh}
-  .newcomer {margin-bottom:6px}
+  .members:has(>:nth-child(6)) .member .creature {width:min(92%,clamp(42px,50svh - 276px,86px))}
+  .draft footer {padding:6px 10px 12px}
+  .newcomer {margin-bottom:4px}
+  .newcomer>.creature {width:50px}
+  .newcomer small .creature {width:28px}
+  .draft .primary {min-height:48px;font-size:22px;padding:4px 12px}
 }
