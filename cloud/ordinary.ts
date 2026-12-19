@@ -8,7 +8,7 @@ export async function save(store: Store, request: TenRequest<'save'>): Promise<C
   const key = store.personal(game.id)
   const binding = await store.read('run', key)
   requireThat(!binding || binding.kind === 'ordinary', 'FORBIDDEN', '竞技对局不能转存为普通冒险')
-  const previous = binding?.save
+  const previous = binding?.kind === 'ordinary' ? binding.save : undefined
   if (previous) {
     const saved = rebuild(previous.game).game
     requireThat(extendsGame(game, saved), 'CONFLICT', '云端已有不同进度，请先恢复')
