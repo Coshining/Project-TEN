@@ -94,7 +94,8 @@ export class Modal {
     ctx.font = bodyFont
 
     const innerWidth = width - inset * 2
-    const available = view.bottom - view.top - 24
+    const contentTop = view.top + 48
+    const available = view.bottom - contentTop - 24
     const actionHeight = Math.ceil(content.actions.length / 2) * controlStep
     const fixedHeight = 92 + actionHeight
     if (!content.layout) {
@@ -106,7 +107,7 @@ export class Modal {
     const pageCount = pages.length
     const pagerHeight = pageCount > 1 ? controlStep : 0
     const cardHeight = fixedHeight + bodyHeight + pagerHeight
-    const top = (view.top + view.bottom - cardHeight) / 2
+    const top = (contentTop + view.bottom - cardHeight) / 2
 
     view.panel(14, top, width - 28, cardHeight, undefined, 20)
     view.text(content.title, width / 2 - 26, top + 34, 21, undefined, innerWidth - 60)

@@ -1,4 +1,6 @@
+import { frame } from '../art/brush.js'
 import type { AudioBus } from '../audio/index.js'
+import { cottage } from '../home/icons.js'
 import type { View } from './kit.js'
 
 declare const wx: {
@@ -48,13 +50,20 @@ function speaker(ctx: CanvasRenderingContext2D): void {
   }
 }
 
-function channelButton(view: View, audio: AudioBus, channel: 'music' | 'sound', left: number): void {
+function homeButton(view: View, home: () => void): void {
+  const top = view.top + 2
+  view.panel(8, top + 1, 44, 42, '#fff6dc', 16)
+  frame(view.ctx, pen => pen.layer(30, top + 22, 0.88, cottage))
+  view.hit(8, top, 44, 44, home)
+}
+
+function channelButton(view: View, audio: AudioBus, channel: 'music' | 'sound', left: number, width: number): void {
   const { ctx } = view
   const top = view.top + 2
   const enabled = audio[channel]
   const music = channel === 'music'
   const fill = enabled ? '#ffcf42' : '#f2e3c9'
-  view.panel(left, top + 2, 92, 40, '#fff6dc', 20)
+  view.panel(left, top + 2, width, 40, '#fff6dc', 20)
   view.panel(left, top + 1, 42, 42, fill, 21)
   ctx.save()
   ctx.translate(left + 21, top + 22)
@@ -76,9 +85,10 @@ function channelButton(view: View, audio: AudioBus, channel: 'music' | 'sound', 
     ctx.stroke()
   }
   ctx.restore()
-  view.text(music ? '音乐' : '音效', left + 65, top + 15, 14)
-  view.text(enabled ? '开' : '关', left + 65, top + 30, 12, enabled ? '#2e6740' : '#ad3624')
-  view.hit(left, top, 92, 44, () => audio.toggle(channel))
+  const label = left + width / 2 + 19
+  view.text(music ? '音乐' : '音效', label, top + 15, 14)
+  view.text(enabled ? '开' : '关', label, top + 30, 12, enabled ? '#2e6740' : '#ad3624')
+  view.hit(left, top, width, 44, () => audio.toggle(channel))
 }
 
 export class Settings {
@@ -93,11 +103,15 @@ export class Settings {
     }
   }
 
-  draw(view: View, audio: AudioBus): void {
-    channelButton(view, audio, 'music', 10)
-    channelButton(view, audio, 'sound', 110)
+  draw(view: View, audio: AudioBus, home?: () => void): void {
+    if (home) homeButton(view, home)
+    const left = home ? 59 : 10
+    const width = home ? 82 : 92
+    channelButton(view, audio, 'music', left, width)
+    channelButton(view, audio, 'sound', left + width + 7, width)
     const label = `减弱动效：${this.reducedMotion ? '开' : '关'}`
-    view.button(label, view.width - 146, view.top + 2, 136, 44, () => this.toggleMotion(),
+    const motionLeft = left + 2 * (width + 7)
+    view.button(label, motionLeft, view.top + 2, view.width - motionLeft - 8, 44, () => this.toggleMotion(),
       this.reducedMotion ? '#cceaa4' : '#fff6dc')
   }
 }
