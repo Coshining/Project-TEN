@@ -67,15 +67,20 @@ function paginate(rows: ModalRow[], available: number) {
 export class Modal {
   private content?: Content
 
+  constructor(private readonly invalidate?: () => void) {}
+
   show(title: string, lines: string[], actions: Action[] = []): void {
+    this.invalidate?.()
     this.content = { title, body: { lines: lines.slice() }, actions: actions.slice(), page: 0 }
   }
 
   showRows(title: string, rows: ModalRow[]): void {
+    this.invalidate?.()
     this.content = { title, body: { rows: rows.slice() }, actions: [], page: 0 }
   }
 
   close(): void {
+    if (this.content) this.invalidate?.()
     this.content = undefined
   }
 

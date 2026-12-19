@@ -36,7 +36,7 @@ export class Navigation {
       help: () => instructions(modal),
       menu: () => this.menu(),
     }
-    if (online.original.phase === 'result') village.commit(online.original)
+    if (!online.competitive && session.phase === 'result') village.commit(session.game)
     else village.refresh()
   }
 

@@ -18,7 +18,7 @@ import { Village } from './village/index.js'
 
 const audio = new AudioBus()
 const view = new View()
-const modal = new Modal()
+const modal = new Modal(() => view.block())
 const session = new Session(audio, modal)
 const settings = new Settings()
 const endScreen = new EndScreen()
