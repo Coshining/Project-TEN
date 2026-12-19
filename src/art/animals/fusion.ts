@@ -1,4 +1,5 @@
 import { type Brush, type Painter, ink, portrait, sparkle } from '../brush.js'
+import { drawBoss } from '../enemies.js'
 import { bee, chick, pig, turtle } from './farm.js'
 import { ears, fangs, shell, snout, wings } from './parts.js'
 import { buffalo, cat, fox, hedgehog, rabbit, wolf } from './woodland.js'
@@ -83,7 +84,7 @@ export function drawCreature(
   size: number, traits: string[] = [], form?: string,
 ): void {
   const animal = animals.get(kind)
-  if (!animal) return
+  if (!animal) return drawBoss(context, kind, centerX, centerY, size)
   const has = (source: string) => kind !== source && traits.includes(source)
   const flight = form === '飞天铁甲鸡'
   const royal = form === '万鸡之王'
