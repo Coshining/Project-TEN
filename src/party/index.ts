@@ -27,9 +27,7 @@ export class Party {
 
   start(entry: PartyEntry): void {
     if (this.state) return
-    this.modal.close()
     this.state = { phase: 'draft', round: createRound(entry), readyAt: 0 }
-    this.audio.scene('draft')
   }
 
   private readonly exit = (): void => {

@@ -1,6 +1,8 @@
 import { Ads } from './ads/index.js'
 import { drawMeadow } from './art/index.js'
 import { AudioBus } from './audio/index.js'
+import { Navigation } from './home/navigation.js'
+import { drawHome } from './home/screen.js'
 import { enabled as cloudEnabled } from './online/client.js'
 import { Online } from './online/index.js'
 import { trackGame } from './ops/index.js'
@@ -23,7 +25,8 @@ const endScreen = new EndScreen()
 const online = new Online(session, modal, audio)
 const village = new Village(modal, online.save)
 const party = new Party(audio, modal)
-const ads = new Ads(modal, entry => party.start(entry), () => village.refresh())
+const navigation = new Navigation(session, modal, online, village, party)
+const ads = new Ads(modal, navigation.startParty, () => village.refresh())
 
 session.onCommit = game => {
   online.commit(game)
@@ -43,7 +46,7 @@ function drawMenu(): void {
     return
   }
   const won = history[history.length - 1]?.battle.result === '胜利'
-  const offer = game.phase === 'result' && village.ready(game) && !game.tutorial
+  const offer = !party.phase && game.phase === 'result' && village.ready(game) && !game.tutorial
     && ads.draw(view, game, won, 202, top, 146)
   const width = offer ? 89 : 162
   village.button(view, 12, top, width)
@@ -63,15 +66,28 @@ function drawScene(timeMs: number): void {
   const { reducedMotion } = settings
   const sceneryTime = reducedMotion ? 0 : timeMs
   drawMeadow(view.ctx, view.width, view.height, sceneryTime)
-  if (party.draw(view, timeMs, reducedMotion)) return
+  online.checkClosed()
+  if (online.replaying) {
+    audio.scene('draft')
+    online.draw(view, timeMs, reducedMotion)
+    return
+  }
+  if (village.visible) {
+    audio.scene('draft')
+    village.draw(view, online.original, sceneryTime)
+    return
+  }
+  if (navigation.home) {
+    audio.scene('draft')
+    drawHome(view, sceneryTime, navigation.state, navigation.actions)
+    return
+  }
+  if (navigation.showingParty && party.draw(view, timeMs, reducedMotion)) return
   if (online.draw(view, timeMs, reducedMotion)) {
     audio.scene('draft')
     return
   }
-  if (!online.competitive && village.draw(view, game)) {
-    audio.scene('draft')
-    return
-  }
+  if (!online.competitive) village.commit(game)
   if (phase === 'battle') {
     audio.scene(game.count === 10 ? 'boss' : 'trial')
     session.drawBattle(view, timeMs, reducedMotion)
@@ -106,8 +122,8 @@ function drawScene(timeMs: number): void {
 function frame(): void {
   view.begin()
   drawScene(Date.now())
-  settings.draw(view, audio)
   modal.draw(view)
+  settings.draw(view, audio, navigation.home && !modal.visible ? undefined : navigation.goHome)
   requestAnimationFrame(frame)
 }
 
