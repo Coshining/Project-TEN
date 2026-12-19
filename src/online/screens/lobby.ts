@@ -5,9 +5,10 @@ import type { Modal } from '../../ui/modal.js'
 import { call, enabled } from '../client.js'
 import type { Ticket } from '../platform/backup.js'
 import type { CloudProgress } from '../platform/sync.js'
-import { enterCode, share } from '../platform/wechat.js'
+import { copyCode, pasteCode, share } from '../platform/wechat.js'
 import type { Challenge, ChallengeKind, DailyConfig, DuelResult, Match } from '../protocol.js'
 import { cardLines, outcome, verdict } from './labels.js'
+import { showCodeEntry } from './code-entry.js'
 import { showStandings } from './standings.js'
 
 type Actions = { label: string; run: () => void }[]
@@ -47,7 +48,9 @@ export class Lobby {
     if (this.waiting && !this.modal.visible) this.cancel()
   }
 
-  private request<Value>(work: () => Promise<Value>, accept: (value: Value) => void): void {
+  private request<Value>(
+    work: () => Promise<Value>, accept: (value: Value) => void, onError?: (message: string) => void,
+  ): void {
     const token = ++this.generation
     const runId = this.session.game.id
     this.waiting = true
@@ -60,7 +63,9 @@ export class Lobby {
     }).catch(error => {
       if (!current()) return
       this.waiting = false
-      this.modal.show('暂时无法完成', [error instanceof Error ? error.message : '请检查网络后重试。'], [
+      const message = error instanceof Error ? error.message : '请检查网络后重试。'
+      if (onError) return onError(message)
+      this.modal.show('暂时无法完成', [message], [
         { label: '重试', run: () => this.request(work, accept) },
         { label: '普通新局', run: () => this.newRun() },
       ])
@@ -88,7 +93,7 @@ export class Lobby {
     const game = this.session.game
     actions.push(
       { label: '每日十只', run: () => this.daily() },
-      { label: '输入短码', run: () => this.request(enterCode, key => key ? this.lookup(key) : this.show(ticket)) },
+      { label: '输入短码', run: () => this.inputCode(() => this.show(ticket)) },
       { label: '对战记录', run: () => this.records() },
     )
     if (!ticket) {
@@ -114,9 +119,17 @@ export class Lobby {
       '输入好友短码，或从微信分享卡片进入挑战。',
       ready ? '可用最近结算的普通阵容邀请好友。' : '普通冒险结算后可发起盲战或开设擂台。',
     ], [
-      { label: '输入短码', run: () => this.request(enterCode, key => key ? this.lookup(key) : this.friends(original)) },
+      { label: '输入短码', run: () => this.inputCode(() => this.friends(original)) },
       ...(ready ? this.host(original) : []),
     ])
+  }
+
+  private inputCode(back: () => void, initial = '', error?: string): void {
+    this.cancel()
+    showCodeEntry(this.modal, {
+      initial, error, back, paste: pasteCode,
+      submit: code => this.lookup(code, message => this.inputCode(back, code, message)),
+    })
   }
 
   records(): void {
@@ -144,17 +157,30 @@ export class Lobby {
       return call<'create'>({ action: 'create', kind, game })
     }, card => {
       compatible(card)
-      this.modal.show(kind === 'blind' ? '盲战邀请' : '公开擂台', cardLines(card), [{
-        label: '分享给好友', run: () => {
-          try {
-            share(card)
-            track('分享发起', game.id, card.kind)
-          } catch {
-            this.modal.show('无法分享卡片', [`请转告好友短码：${card.code}`])
-          }
-        },
-      }])
+      this.invitation(card, game.id)
     })
+  }
+
+  private invitation(card: Challenge, runId: string, notice?: string): void {
+    const lines = cardLines(card)
+    if (notice) lines.push(notice)
+    const token = ++this.generation
+    const feedback = (message: string) => {
+      if (this.modal.visible && this.generation === token) this.invitation(card, runId, message)
+    }
+    this.modal.show(card.kind === 'blind' ? '盲战邀请' : '公开擂台', lines, [
+      { label: '复制短码', run: () => {
+        void copyCode(card.code).then(() => feedback('短码已复制。'), () => feedback('复制失败，请手动转告好友。'))
+      } },
+      { label: '分享给好友', run: () => {
+        try {
+          share(card)
+          track('分享发起', runId, card.kind)
+        } catch {
+          feedback('无法分享卡片，请复制短码发给好友。')
+        }
+      } },
+    ])
   }
 
   daily(): void {
@@ -170,12 +196,12 @@ export class Lobby {
     })
   }
 
-  lookup(key: string): void {
+  lookup(key: string, onError?: (message: string) => void): void {
     if (!enabled) return this.show()
     this.request(() => call<'lookup'>({ action: 'lookup', key }), card => {
       compatible(card)
       this.offer(card)
-    })
+    }, onError)
   }
 
   private offer(ticket: Ticket): void {

@@ -1,17 +1,14 @@
 import type { Challenge } from '../protocol.js'
 
 type Launch = { query?: { challenge?: string; challengeId?: string }; scene?: number }
-type Input = { confirm: boolean; content?: string }
 
 declare const wx: {
   getLaunchOptionsSync?(): Launch
   onShow?(handler: (launch: Launch) => void): void
   onHide?(handler: () => void): void
   shareAppMessage?(card: { title: string; query: string }): void
-  showModal?(options: {
-    title: string; editable: true; placeholderText: string
-    success: (input: Input) => void; fail: () => void
-  }): void
+  getClipboardData?(options: { success: (result: { data: string }) => void; fail: () => void }): void
+  setClipboardData?(options: { data: string; success: () => void; fail: () => void }): void
 }
 
 export function onBackground(flush: () => void): void {
@@ -32,14 +29,19 @@ export function invitations(open: (key: string) => void, current?: string): void
   if (launch) receive(launch)
 }
 
-export function enterCode(): Promise<string> {
+export function pasteCode(): Promise<string> {
   return new Promise((resolve, reject) => {
-    const fail = () => reject(new Error('当前微信版本无法输入短码，请从分享卡片进入。'))
-    if (!wx.showModal) return fail()
-    wx.showModal({
-      title: '输入挑战短码', editable: true, placeholderText: '请好友提供卡片短码', fail,
-      success: input => resolve(input.confirm ? input.content?.trim() ?? '' : ''),
-    })
+    const fail = () => reject(new Error('无法粘贴，请手动输入短码。'))
+    if (!wx.getClipboardData) return fail()
+    wx.getClipboardData({ success: result => resolve(result.data), fail })
+  })
+}
+
+export function copyCode(code: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const fail = () => reject(new Error('无法复制，请手动转告好友。'))
+    if (!wx.setClipboardData) return fail()
+    wx.setClipboardData({ data: code, success: () => resolve(), fail })
   })
 }
 
