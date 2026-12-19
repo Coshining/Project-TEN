@@ -33,14 +33,16 @@ export function generate(seed: number): Species[] {
   const materials = positions.filter(position => position !== body)
   deck[body] = recipe.body
   recipe.materials.forEach((kind, index) => { deck[materials[index]!] = kind })
+  if (new Set(deck).size === deck.length) deck[pick(slots)] = recipe.body
   return deck
 }
 
-const innateNames: Record<Species, string> = {
-  鸡: '孵化', 猪: '生命', 龟: '护盾', 蜂: '攻速', 狼: '狂暴', 兔: '分身',
+export const innateNames: Record<Species, string> = {
+  鸡: '孵化', 猪: '多血', 龟: '护盾', 蜂: '攻速', 狼: '狂暴', 兔: '分身',
+  刺猬: '反刺', 猫: '爪击', 狐狸: '追击', 水牛: '坚守',
 }
 
-const traitNames: Record<Species, string> = { ...innateNames, 龟: '护甲', 蜂: '连击' }
+export const traitNames: Record<Species, string> = { ...innateNames, 猪: '生命', 龟: '护甲', 蜂: '连击' }
 
 function growth(member: Member, kind: Species): { label: string; next: Member } {
   const next = { ...member, level: member.level + 1 }

@@ -61,6 +61,7 @@ export type Fighter = {
 }
 
 export type Trigger = '分身' | '护甲分身' | '护盾' | '连击' | '铁甲连击' | '孵化' | '狂暴' | '王者强化'
+  | '反刺' | '爪击' | '追击' | '坚守'
 
 export type RecordEntry = {
   owner: number

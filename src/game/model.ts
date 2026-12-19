@@ -1,6 +1,6 @@
-export type Species = '鸡' | '猪' | '龟' | '蜂' | '狼' | '兔'
+export type Species = '鸡' | '猪' | '龟' | '蜂' | '狼' | '兔' | '刺猬' | '猫' | '狐狸' | '水牛'
 
-export const species: Species[] = ['鸡', '猪', '龟', '蜂', '狼', '兔']
+export const species: Species[] = ['鸡', '猪', '龟', '蜂', '狼', '兔', '刺猬', '猫', '狐狸', '水牛']
 
 export type Member = {
   id: number

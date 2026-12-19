@@ -14,6 +14,10 @@ export const rulesV1 = {
     蜂: { hp: 50, attack: 7, interval: 0.5 },
     狼: { hp: 70, attack: 11, interval: 1 },
     兔: { hp: 60, attack: 10, interval: 1 },
+    刺猬: { hp: 90, attack: 8, interval: 1 },
+    猫: { hp: 55, attack: 6, interval: 0.5 },
+    狐狸: { hp: 65, attack: 10, interval: 1 },
+    水牛: { hp: 105, attack: 9, interval: 1 },
   } satisfies Record<Species, Stats>,
   growth: { hp: 50, attack: 6, pigHp: 40, beeAttack: 1 },
   armor: { base: 0.18, extra: 0.12, cap: 0.55 },
@@ -22,6 +26,10 @@ export const rulesV1 = {
   rage: { attack: 4, extra: 2, cap: 5, kingBonus: 10 },
   clone: { duration: 3, ratio: 0.4, extra: 0.15, cap: 1, shield: 30 },
   chick: { hp: 26, attack: 6, cap: 3 },
+  thorns: { damage: 6, extra: 3 },
+  claw: { every: 2, damage: 4, extra: 2 },
+  pursuit: { threshold: 0.5, damage: 7, extra: 3 },
+  guard: { shield: 24, extra: 12 },
   stages: {
     3: { hp: 165, attack: 21, interval: 1, limit: 8, names: ['荆棘球', '泥团怪', '石头精'] },
     6: { hp: 475, attack: 31, interval: 1, limit: 12, names: ['铁角兽', '巨钳蟹', '山岩怪'] },
@@ -33,6 +41,27 @@ export const rulesV1 = {
     { hp: 1.12, attack: 0.9 },
   ],
 } as const
+
+export function rankOf(member: Member | undefined, kind: Species): number {
+  if (!member) return 0
+  return member.kind === kind ? member.innate : member.traits[kind] ?? 0
+}
+
+export function skillPower(skill: 'thorns' | 'claw' | 'pursuit' | 'guard' | 'turtle' | 'rage', rank: number): number {
+  const rule = rulesV1[skill]
+  const base = 'damage' in rule ? rule.damage : 'shield' in rule ? rule.shield : rule.attack
+  return base + (rank - 1) * rule.extra
+}
+
+export function comboRatio(rank: number): number {
+  const { combo } = rulesV1
+  return Math.min(combo.cap, 1 + (rank - 1) * combo.extra)
+}
+
+export function hatchRanks(rank: number): number[] {
+  const count = Math.min(rank, rulesV1.chick.cap)
+  return Array.from({ length: count }, (unused, index) => 1 + Math.floor((rank - index - 1) / count))
+}
 
 export function encounter(stage: Stage, seed: number): EnemyInfo {
   const base = rulesV1.stages[stage]

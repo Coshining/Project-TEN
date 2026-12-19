@@ -1,12 +1,8 @@
-import type { Member, Species } from '../game/model.js'
-import { cloneOf, hatch, recruit, rulesV1 } from './rules.js'
+import type { Member } from '../game/model.js'
+import { cloneOf, hatch, hatchRanks, rankOf, recruit, rulesV1, skillPower } from './rules.js'
+import { strike } from './strike.js'
 import { summarize } from './summary.js'
 import type { Battle, CombatEffect, DamageEntry, Fighter, Frame, RecordEntry, Trigger } from './types.js'
-
-function rankOf(member: Member | undefined, kind: Species): number {
-  if (!member) return 0
-  return member.kind === kind ? member.innate : member.traits[kind] ?? 0
-}
 
 function absorb(target: Fighter, damage: number): { blocked: number; lost: number } {
   const { unit, barrier } = target
@@ -43,7 +39,7 @@ export class Field {
     return this.enemies[0]!
   }
 
-  private record(source: Fighter, trigger: Trigger, text: string): void {
+  private readonly record = (source: Fighter, trigger: Trigger, text: string): void => {
     this.frame.events.push(text)
     if (source.unit.side !== 'ally') return
     this.records.push({ owner: source.unit.owner, trigger, time: this.frame.time, text })
@@ -97,9 +93,18 @@ export class Field {
 
   private protect(source: Fighter, living: Fighter[]): void {
     const { turtle } = rulesV1
+    const guard = rankOf(source.member, '水牛')
+    if (guard && this.frame.time === 0) {
+      const amount = skillPower('guard', guard)
+      const { unit } = source
+      unit.shield += amount
+      const text = `${unit.name}坚守，获得 ${amount} 点护盾`
+      this.record(source, '坚守', text)
+      this.effect({ kind: 'shield', source: unit.id, target: unit.id, damage: 0, blocked: 0, granted: amount, text })
+    }
     if (source.member?.kind !== '龟' || this.frame.time % turtle.period !== 0) return
     const target = living.find(ally => ally !== source) ?? source
-    const amount = turtle.shield + (source.member.innate - 1) * turtle.extra
+    const amount = skillPower('turtle', source.member.innate)
     target.unit.shield += amount
     const recipient = target === source ? '自己' : target.unit.name
     this.record(source, '护盾', `${source.unit.name}为${recipient}加盾 ${amount} 点`)
@@ -109,29 +114,12 @@ export class Field {
     })
   }
 
-  private strike(source: Fighter): { damage: number; heavy: boolean } {
-    const { unit, member, attack } = source
-    const { combo } = rulesV1
-    const { time, attackers } = this.frame
-    if (time % source.interval !== 0) return { damage: 0, heavy: false }
-    attackers.push(unit.id)
-    source.attacks++
-    const rank = member?.traits.蜂
-    if (!rank || source.attacks % combo.every !== 0) return { damage: attack, heavy: false }
-    const bonus = Math.round(attack * Math.min(combo.cap, 1 + (rank - 1) * combo.extra))
-    if (member?.form === '飞天铁甲鸡') {
-      const amount = combo.shield + member.level * combo.shieldPerLevel
-      source.barrier = { amount, expires: time + combo.duration }
-      unit.shield += amount
-      this.effect({
-        kind: 'shield', source: unit.id, target: unit.id, damage: 0, blocked: 0,
-        granted: amount, text: `${unit.name}获得 ${amount} 点护盾`,
-      })
-      this.record(source, '铁甲连击', `${unit.name}连击 +${bonus}，获盾 ${amount} 点`)
-    } else {
-      this.record(source, '连击', `${unit.name}连击，追加 ${bonus} 点伤害`)
-    }
-    return { damage: attack + bonus, heavy: true }
+  private counter(source: Fighter, target: Fighter, lost: number): void {
+    const rank = rankOf(source.member, '刺猬')
+    if (!lost || !rank) return
+    const damage = skillPower('thorns', rank)
+    this.record(source, '反刺', `${source.unit.name}反刺，对${target.unit.name}反击 ${damage} 点`)
+    this.hit(source, target, damage, true, true)
   }
 
   private fall(source: Fighter): void {
@@ -142,9 +130,8 @@ export class Field {
     this.effect({ kind: 'death', source: source.unit.id, target: source.unit.id, damage: 0, blocked: 0, text })
     const rank = rankOf(source.member, '鸡')
     if (!rank) return
-    const count = Math.min(rank, rulesV1.chick.cap)
-    for (let index = 0; index < count; index++) {
-      const strength = 1 + Math.floor((rank - index - 1) / count)
+    const strengths = hatchRanks(rank)
+    for (const strength of strengths) {
       const chick = hatch(owner, this.nextId++, strength)
       this.summon(source, chick, '幼崽')
       this.effect({
@@ -152,7 +139,7 @@ export class Field {
         text: `${chick.unit.name}加入战斗`,
       })
     }
-    this.record(source, '孵化', `${name}孵出 ${count} 只小鸡`)
+    this.record(source, '孵化', `${name}孵出 ${strengths.length} 只小鸡`)
   }
 
   private enrage(source: Fighter, fallen: Fighter): void {
@@ -160,7 +147,7 @@ export class Field {
     const rank = rankOf(source.member, '狼')
     if (!rank || source.unit.hp === 0) return
     if (source.rage < rage.cap) {
-      const gain = rage.attack + (rank - 1) * rage.extra
+      const gain = skillPower('rage', rank)
       source.rage++
       source.unit.rage = source.rage
       source.attack += gain
@@ -172,9 +159,9 @@ export class Field {
     }
   }
 
-  private hit(source: Fighter, target: Fighter, damage: number, heavy: boolean): void {
+  private hit(source: Fighter, target: Fighter, damage: number, heavy: boolean, counter = false): void {
     if (!damage) return
-    const { lost, blocked } = absorb(target, Math.round(damage * (1 - target.armor)))
+    const { lost, blocked } = absorb(target, counter ? damage : Math.round(damage * (1 - target.armor)))
     const { owner, name, id, kind, side } = source.unit
     const recipient = target.unit
     if (lost) {
@@ -200,13 +187,17 @@ export class Field {
     const front = allies[0]
     const opponent = enemies[0]
     if (!front || !opponent) return
-    const outgoing = allies.map(source => ({ source, ...this.strike(source) }))
-    const incoming = enemies.map(source => ({ source, ...this.strike(source) }))
+    const outgoing = allies.map(source => strike(source, opponent, this.frame, this.record))
+    const incoming = enemies.map(source => strike(source, front, this.frame, this.record))
     const initialHp = opponent.unit.hp
+    const frontHp = front.unit.hp
     for (const strike of outgoing) this.hit(strike.source, opponent, strike.damage, strike.heavy)
     const dealt = initialHp - opponent.unit.hp
     if (dealt && opponent.unit.kind === '怪') this.frame.events.push(`我方出击，造成 ${dealt} 点伤害`)
     for (const strike of incoming) this.hit(strike.source, front, strike.damage, strike.heavy)
+    const taken = frontHp - front.unit.hp
+    this.counter(front, opponent, taken)
+    this.counter(opponent, front, dealt)
     this.resolveDeaths(allies)
     this.resolveDeaths(enemies)
   }
