@@ -1,0 +1,95 @@
+import type { Battle } from '../src/combat/types.js'
+import { version, type Game } from '../src/game/rules.js'
+import type { DailyBoard, DailyConfig, Score, Standing, TenRequest } from '../src/online/protocol.js'
+import { completed, extendsGame, requireThat, runId } from './core/check.js'
+import { atomic, digest, leaders, type Ranking, type Store } from './core/store.js'
+
+const dayLength = 86400000
+
+function beijing(now: number): string {
+  return new Date(now + dayLength / 3).toISOString().slice(0, 10)
+}
+
+function boardKey(date: string): string {
+  return `${version}:${date}`
+}
+
+export async function daily(store: Store): Promise<DailyConfig> {
+  const date = beijing(store.now)
+  const key = boardKey(date)
+  const existing = await store.read('config', key)
+  if (existing) {
+    requireThat(existing.date === date && existing.version === version, 'VERSION', '今日配置与规则不一致')
+    return existing
+  }
+  const seed = 2 + Number.parseInt(digest(key).slice(0, 8), 16) % 0xfffffffe
+  const config = { date, version, seed, rule: '同样的十只。通关后用时越短越好，同秒比永久队员剩余生命比例。' }
+  await store.write('config', key, config)
+  return config
+}
+
+export async function enroll(store: Store, request: TenRequest<'enroll'>): Promise<DailyConfig> {
+  const key = store.personal(runId(request.runId))
+  const binding = await store.read('run', key)
+  if (binding) {
+    requireThat(binding.kind === 'daily' && binding.config.date === request.date, 'CONFLICT', '局号已绑定其他题目')
+    return binding.config
+  }
+  requireThat(request.date === beijing(store.now), 'EXPIRED', '已过北京时间零点，请刷新今日题目')
+  const config = await daily(store)
+  await store.write('run', key, { kind: 'daily', config })
+  return config
+}
+
+function measure(battle: Battle): Score {
+  const last = battle.frames[battle.frames.length - 1]
+  const team = last.units.filter(unit => unit.side === 'ally' && !unit.summon)
+  const hp = team.reduce((total, unit) => total + unit.hp, 0)
+  const maxHp = team.reduce((total, unit) => total + unit.maxHp, 0)
+  return { seconds: last.time, hp, maxHp }
+}
+
+export async function submitDaily(store: Store, input: Game) {
+  const { game, battle } = completed(input)
+  const key = store.personal(game.id)
+  const binding = await store.read('run', key)
+  requireThat(binding?.kind === 'daily', 'FORBIDDEN', '未报名该局每日十只')
+  const { config } = binding
+  requireThat(config.version === game.version && config.seed === game.seed, 'CONFLICT', '与报名题目不一致')
+  const score = measure(battle)
+  const cleared = battle.result === '胜利'
+  if (binding.game) {
+    requireThat(extendsGame(game, binding.game), 'CONFLICT', '本局已提交其他选择')
+  } else {
+    if (cleared) {
+      const board = boardKey(config.date)
+      const bestKey = store.personal(board)
+      const best = await store.read('score', bestKey)
+      const order = Math.round((score.seconds * 4 - score.hp / score.maxHp) * 1e9)
+      if (!best || order < best.order) {
+        await store.write('score', bestKey, { ...score, board, owner: store.owner, order })
+      }
+    }
+    await store.write('run', key, { ...binding, game })
+  }
+  return { date: config.date, cleared, score }
+}
+
+export async function ranking(owner: string, date: string): Promise<DailyBoard> {
+  requireThat(typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date), 'INVALID', '日期无效')
+  const board = boardKey(date)
+  const best = await atomic(owner, async store => {
+    requireThat(await store.read('config', board), 'NOT_FOUND', '该日题目不存在')
+    return store.read('score', store.personal(board))
+  })
+  const { entries, rank } = await leaders(board, best)
+  const standing = (entry: Ranking, place: number): Standing => ({
+    seconds: entry.seconds, hp: entry.hp, maxHp: entry.maxHp, mine: entry.owner === owner, rank: place,
+  })
+  let place = 0
+  const rows = entries.map((entry, index) => {
+    if (entry.order !== entries[index - 1]?.order) place = index + 1
+    return standing(entry, place)
+  })
+  return { date, version, leaders: rows, best: best ? standing(best, rank) : null }
+}
