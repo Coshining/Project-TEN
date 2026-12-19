@@ -1,107 +1,133 @@
-import { prices } from '../collection/catalog.js'
-import type { Collection, Decoration, Exhibit, Slot, VillageAction } from '../collection/protocol.js'
+import { economy, prices } from '../collection/catalog.js'
+import type { Collection, Exhibit, Slot, VillageAction } from '../collection/protocol.js'
 import type { View } from '../ui/kit.js'
 import type { Modal } from '../ui/modal.js'
-import { describe, drawCatalog, drawExhibit } from './catalog.js'
-import { drawDecoration } from './scenery.js'
+import { clue, describe, drawCatalog, totalExhibits } from './catalog.js'
+import { drawLandscape } from './landscape.js'
+import { drawResidents, slots } from './residents.js'
+import { decorations, Workshop } from './workshop.js'
 
-const slots: Slot[] = [0, 1, 2]
-const decorations = Object.keys(prices) as Decoration[]
+type Page = { kind: 'yard' } | { kind: 'book'; target?: Slot } | { kind: 'shop'; workshop: Workshop }
+
+function goal(collection: Collection, discovered: number, residents: number): string {
+  if (!discovered) return `完成一次普通冒险，发现动物并领 ${economy.base} 份基础材料`
+  if (residents < slots.length && discovered > residents) return '点访客，邀请它成为村里的新居民'
+  if (residents < slots.length) return '再去普通冒险，发现新动物填满空位'
+  if (!collection.decoration && collection.owned.length) return '去装饰屋，摆上你收藏的装饰'
+  const next = decorations.find(item => !collection.owned.includes(item))
+  if (next) {
+    const needed = prices[next] - collection.materials
+    return needed > 0 ? `再收集 ${needed} 份材料，就能买下${next}` : `材料够了，去装饰屋试摆${next}`
+  }
+  if (discovered < totalExhibits) return `还差 ${totalExhibits - discovered} 项，去图鉴看看发现线索`
+  return '图鉴和装饰已集齐，点居民换一组首页伙伴'
+}
 
 export class Panel {
-  private target?: Slot
+  private page: Page
 
   constructor(
     private readonly modal: Modal,
     private readonly change: (action: VillageAction) => void,
-    private book = false,
-  ) {}
-
-  private apply(action: VillageAction): void {
-    this.modal.close()
-    this.book = false
-    this.target = undefined
-    this.change(action)
+    book = false,
+  ) {
+    this.page = book ? { kind: 'book' } : { kind: 'yard' }
   }
 
-  private details(collection: Collection, exhibit: Exhibit): void {
-    const options = this.target === undefined ? slots : [this.target]
+  private home = (): void => {
+    this.page = { kind: 'yard' }
+  }
+
+  private display(slot: Slot, exhibit: Exhibit | null): void {
+    this.modal.close()
+    this.home()
+    this.change({ kind: 'display', slot, exhibit })
+  }
+
+  private select(collection: Collection, exhibit: Exhibit, target?: Slot): void {
+    const options = target === undefined ? slots : [target]
+    const source = collection.display.indexOf(exhibit)
     const actions = options.map(slot => {
       const current = collection.display[slot]
       const remove = current === exhibit
-      return {
-        label: remove ? `撤下展示 ${slot + 1}` : `${slot + 1}号 · ${current ? `替换${current}` : '放入'}`,
-        run: () => this.apply({ kind: 'display', slot, exhibit: remove ? null : exhibit }),
-      }
+      const move = source >= 0 ? '移到' : '入住'
+      const label = remove ? `撤下 ${slot + 1} 号居民` : current ? `${slot + 1}号 · 替换${current}` : `${move} ${slot + 1} 号位`
+      return { label, run: () => this.display(slot, remove ? null : exhibit) }
     })
-    this.modal.show(exhibit, describe(collection, exhibit), actions)
+    const lines = describe(collection, exhibit)
+    if (source >= 0) lines.push(`已入住 ${source + 1} 号位。换到别处，原位会空出。`)
+    else lines.push('入住后也会在首页展示。被替换的动物仍在图鉴里。')
+    this.modal.show(exhibit, lines, actions)
   }
 
-  private decorate(collection: Collection, decoration: Decoration): void {
-    if (collection.owned.includes(decoration)) {
-      const active = collection.decoration === decoration
-      this.apply({ kind: 'decorate', decoration: active ? null : decoration })
+  private visit(collection: Collection, slot: Slot, guest?: Exhibit): void {
+    const resident = collection.display[slot]
+    const exhibit = resident ?? guest
+    const choose = () => {
+      this.modal.close()
+      this.page = { kind: 'book', target: slot }
+    }
+    if (!exhibit) {
+      const hint = collection.display.some(Boolean) ? '也可以从图鉴把已有居民移到这里。' : '点图鉴中的问号可以查看发现线索。'
+      this.modal.show('下一位邻居是谁？', ['完成普通冒险，发现新的动物或融合形态，再来邀请它们入住。', hint], [
+        { label: '打开图鉴', run: choose },
+      ])
       return
     }
-    const price = prices[decoration]
-    const missing = price - collection.materials
-    if (missing > 0) {
-      this.modal.show(decoration, [`还差 ${missing} 份材料。完成普通冒险或首次发现物种、形态可获得材料。`])
-      return
-    }
-    this.modal.show(`购买${decoration}`, [`花费 ${price} 份材料，购买后剩余 ${-missing} 份。`, '买下后可随时摆放或收起。'], [
-      { label: '确认购买', run: () => this.apply({ kind: 'buy', decoration }) },
+    const title = resident ? `${slot + 1} 号居民 · ${exhibit}` : `访客 · ${exhibit}`
+    const lines = describe(collection, exhibit)
+    lines.push(resident ? '正在首页展示。替换或撤下后，依然保留在图鉴里。' : '它还在等邀请，入住后会出现在首页。')
+    this.modal.show(title, lines, resident ? [
+      { label: '替换居民', run: choose },
+      { label: '撤下居民', run: () => this.display(slot, null) },
+    ] : [
+      { label: '邀请入住', run: () => this.display(slot, exhibit) },
+      { label: '另选动物', run: choose },
     ])
   }
 
-  private yard(view: View, collection: Collection): void {
-    const top = view.top + 105
-    const shop = view.bottom - 182
-    const center = view.width / 2
-    const size = Math.min(148, (shop - top) * 0.53)
-    const { decoration } = collection
-    if (decoration) drawDecoration(view, decoration, center, top + size / 2, size)
-    else {
-      view.panel(46, top + size / 2 - 30, view.width - 92, 60, '#fff3cf')
-      view.text('点展示位，邀请动物入住', center, top + size / 2 - 10, 17)
-      view.text('普通冒险结算后解锁图鉴和材料', center, top + size / 2 + 12, 14)
-    }
-    const animalSize = Math.min(98, shop - top - size - 40)
-    slots.forEach(slot => {
-      const horizontal = center + (slot - 1) * 108
-      const exhibit = collection.display[slot]
-      const middle = shop - 30 - animalSize / 2
-      if (exhibit) drawExhibit(view, exhibit, horizontal, middle, animalSize)
-      else view.text('＋', horizontal, middle, 30)
-      view.panel(horizontal - 48, shop - 31, 96, 25, '#fff6dc', 12)
-      view.text(exhibit ?? `展示位 ${slot + 1}`, horizontal, shop - 18, 15, undefined, 88)
-      view.hit(horizontal - 50, shop - animalSize - 32, 100, animalSize + 30, () => {
-        this.target = slot
-        this.book = true
-      })
-    })
-    view.panel(12, shop, view.width - 24, 126, '#fff6dc')
-    decorations.forEach((name, index) => {
-      const horizontal = center + (index - 1) * 108
-      drawDecoration(view, name, horizontal, shop + 29, 48)
-      view.text(name, horizontal, shop + 61, 14)
-      const owned = collection.owned.includes(name)
-      const label = !owned ? `${prices[name]} 材料` : name === decoration ? '收起' : '摆放'
-      view.button(label, horizontal - 49, shop + 75, 98, 44, () => this.decorate(collection, name),
-        owned ? '#ffcf42' : '#ffe4aa')
+  private book(view: View, collection: Collection, target?: Slot): void {
+    const top = view.top + 54
+    const action = target !== undefined && collection.display[target] ? '替换' : '邀请'
+    const title = target === undefined ? '发现图鉴' : `${action} · ${target + 1} 号位`
+    view.button('回村庄', 14, top, 90, 44, this.home, '#fff6dc')
+    view.panel(112, top, 234, 44, '#ffe6ad')
+    view.text(title, 229, top + 23, 21)
+    drawCatalog(view, collection, (exhibit, known) => {
+      if (known) this.select(collection, exhibit, target)
+      else this.modal.show('发现线索', [clue(exhibit)])
     })
   }
 
+  private yard(view: View, collection: Collection, close: () => void, time: number): void {
+    const top = view.top + 54
+    const bottom = view.bottom - 6
+    const center = view.width / 2
+    const discovered = collection.species.length + collection.forms.length
+    const residents = collection.display.filter(Boolean).length
+    const shop = () => { this.page = { kind: 'shop', workshop: new Workshop(collection, this.modal, this.change) } }
+    view.panel(12, top, 250, 51, '#fff3ce', 17)
+    view.text('动物村', 62, top + 26, 23)
+    view.text(`入住 ${residents}/3   图鉴 ${discovered}/${totalExhibits}`, 179, top + 26, 15, '#774124', 145)
+    view.button('返回', 270, top + 3, 78, 45, close, '#fff6dc')
+
+    const area = { top: top + 55, bottom: bottom - 135, time }
+    drawLandscape(view, area, collection.decoration)
+    view.hit(207, area.top, 119, (area.bottom - area.top) / 2, shop)
+    drawResidents(view, area, collection, (slot, guest) => this.visit(collection, slot, guest))
+
+    view.panel(12, bottom - 125, 336, 68, '#fff6dc', 16)
+    view.text(`下一步 · ${goal(collection, discovered, residents)}`, center, bottom - 103, 16, '#844126', 312)
+    view.text('普通冒险发现动物、收材料 → 邀请入住 → 首页展示', center, bottom - 76, 13, '#66402b', 315)
+    view.button('图鉴 · 技能配方', 12, bottom - 47, 158, 47, () => { this.page = { kind: 'book' } }, '#fff6dc')
+    view.button(`装饰屋 · ${collection.materials} 材料`, 178, bottom - 47, 170, 47, shop)
+  }
+
   draw(view: View, collection: Collection, close: () => void, time = 0): void {
-    const top = view.top + 53
-    view.button(this.book ? '回村庄' : '看图鉴', 12, top, 92, 44, () => {
-      this.book = !this.book
-      this.target = undefined
-    }, '#fff6dc')
-    const heading = this.book ? '发现图鉴' : `动物村 · ${collection.materials} 材料`
-    view.text(heading, view.width / 2, top + 23, 19, undefined, 144)
-    view.button('返回', view.width - 104, top, 92, 44, close, '#fff6dc')
-    if (this.book) drawCatalog(view, collection, exhibit => this.details(collection, exhibit))
-    else this.yard(view, collection)
+    switch (this.page.kind) {
+      case 'book': return this.book(view, collection, this.page.target)
+      case 'shop': return this.page.workshop.draw(view, collection, time, this.home)
+      case 'yard': return this.yard(view, collection, close, time)
+    }
   }
 }
