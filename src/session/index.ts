@@ -108,15 +108,15 @@ export class Session {
     this.commit()
   }
 
-  resume(game: Game): void {
+  resume(game: Game): boolean {
     const restored = restoreGame(game)
     if (!restored) {
-      this.replace(newGame(1, '开局'))
-      this.commit('对局记录损坏或规则版本不兼容，已重新开局。')
-      return
+      this.modal.show('无法恢复进度', ['存档损坏或版本不一致，已保留当前对局。'])
+      return false
     }
     this.replace(restored)
     this.persist()
+    return true
   }
 
   continueDraft(): void {

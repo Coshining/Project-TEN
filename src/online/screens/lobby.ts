@@ -16,6 +16,8 @@ type Navigation = {
   leave: () => void
   replay: (result: DuelResult) => void
   restore: (game: Game) => void
+  resume: () => void
+  restart: () => void
 }
 
 function compatible(config: Challenge | DailyConfig): void {
@@ -66,8 +68,8 @@ export class Lobby {
   }
 
   private newRun(): void {
-    this.modal.show('普通新局', ['重新开始将替换当前进度。'], [
-      { label: '换十只', run: () => this.session.restart(false) },
+    this.modal.show('普通新局', ['将替换普通冒险进度，并退出当前竞技局。'], [
+      { label: '确认换十只', run: this.navigation.restart },
     ])
   }
 
@@ -87,19 +89,38 @@ export class Lobby {
     actions.push(
       { label: '每日十只', run: () => this.daily() },
       { label: '输入短码', run: () => this.request(enterCode, key => key ? this.lookup(key) : this.show(ticket)) },
-      { label: '对战记录', run: () => this.request(() => call<'history'>({ action: 'history' }), rows => this.history(rows, 0)) },
+      { label: '对战记录', run: () => this.records() },
     )
     if (!ticket) {
-      if (game.phase === 'result') {
-        actions.unshift(
-          { label: '发起盲战', run: () => this.create('blind', game) },
-          { label: '开设擂台', run: () => this.create('arena', game) },
-        )
-      } else lines.push('普通冒险结算后可发起盲战或开设擂台。')
+      if (game.phase === 'result') actions.unshift(...this.host(game))
+      else lines.push('普通冒险结算后可发起盲战或开设擂台。')
       if (this.sync.warning) lines.push(`进度尚未同步：${this.sync.warning}`)
       actions.push({ label: '云存档', run: () => this.cloud(game) })
     }
     this.modal.show('同资源竞技', lines, actions)
+  }
+
+  private host(game: Game): Actions {
+    return [
+      { label: '发起盲战', run: () => this.create('blind', game) },
+      { label: '开设擂台', run: () => this.create('arena', game) },
+    ]
+  }
+
+  friends(original: Game): void {
+    this.cancel()
+    const ready = original.phase === 'result'
+    this.modal.show('好友盲战与擂台', [
+      '输入好友短码，或从微信分享卡片进入挑战。',
+      ready ? '可用最近结算的普通阵容邀请好友。' : '普通冒险结算后可发起盲战或开设擂台。',
+    ], [
+      { label: '输入短码', run: () => this.request(enterCode, key => key ? this.lookup(key) : this.friends(original)) },
+      ...(ready ? this.host(original) : []),
+    ])
+  }
+
+  records(): void {
+    this.request(() => call<'history'>({ action: 'history' }), rows => this.history(rows, 0))
   }
 
   private cloud(game: Game): void {
@@ -162,7 +183,7 @@ export class Lobby {
     const lines = ticket.kind === 'daily' ? [ticket.config.date] : cardLines(ticket)
     lines.push('将保留普通冒险。进入后会替换当前竞技进度。')
     this.modal.show(title, lines, [
-      { label: '继续当前局', run: () => this.modal.close() },
+      { label: '继续当前局', run: this.navigation.resume },
       { label: '进入挑战', run: () => this.bind(ticket) },
     ])
   }

@@ -77,6 +77,10 @@ export class Finals {
     this.play()
   }
 
+  pause(): void {
+    this.previous = 0
+  }
+
   private play(): void {
     this.playing = true
     this.elapsed = this.previous = 0
