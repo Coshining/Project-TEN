@@ -96,9 +96,31 @@ export async function limitUsage(store: Store): Promise<void> {
   await store.write('quota', store.owner, { minute, count, day, total })
 }
 
-export async function leaders(board: string, best?: Ranking) {
+const boards = new Map<string, { expiresAt: number; entries: Ranking[] }>()
+
+async function topScores(board: string, refresh: boolean): Promise<Ranking[]> {
+  const cached = boards.get(board)
+  const now = Date.now()
+  if (!refresh && cached && cached.expiresAt > now) return cached.entries
   const scores = database.collection('ten')
   const { data } = await scores.where({ 'value.board': board }).orderBy('value.order', 'asc').limit(20).get()
-  const ahead = best ? await scores.where({ 'value.board': board, 'value.order': database.command.lt(best.order) }).count() : null
-  return { entries: data.map(row => row.value), rank: ahead ? ahead.total + 1 : 0 }
+  const entries = data.map(row => row.value)
+  if (boards.size >= 8) boards.delete(boards.keys().next().value ?? board)
+  boards.set(board, { entries, expiresAt: now + 10000 })
+  return entries
+}
+
+export async function leaders(board: string, best: Ranking | undefined, refresh: boolean) {
+  let entries = await topScores(board, refresh)
+  if (!best) return { entries, rank: 0 }
+  const mine = entries.find(entry => entry.owner === best.owner)
+  if (mine ? mine.order !== best.order : entries.length < 20 || best.order < entries[19].order) {
+    entries = await topScores(board, true)
+  }
+  const index = entries.findIndex(entry => entry.order === best.order)
+  if (index >= 0) return { entries, rank: index + 1 }
+  const ahead = await database.collection('ten').where({
+    'value.board': board, 'value.order': database.command.lt(best.order),
+  }).count()
+  return { entries, rank: ahead.total + 1 }
 }

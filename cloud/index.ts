@@ -30,7 +30,7 @@ async function perform(owner: string, request: GameRequest) {
   if (request.action === 'ranking') return ranking(owner, request.date)
   if (request.action === 'submitDaily') {
     const { date, cleared, score } = await atomic(owner, store => submitDaily(store, request.game))
-    return { cleared, score, board: await ranking(owner, date) }
+    return { cleared, score, board: await ranking(owner, date, true) }
   }
   return atomic(owner, store => dispatch(store, request))
 }

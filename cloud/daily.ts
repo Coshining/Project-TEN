@@ -75,14 +75,14 @@ export async function submitDaily(store: Store, input: Game) {
   return { date: config.date, cleared, score }
 }
 
-export async function ranking(owner: string, date: string): Promise<DailyBoard> {
+export async function ranking(owner: string, date: string, refresh = false): Promise<DailyBoard> {
   requireThat(typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date), 'INVALID', '日期无效')
   const board = boardKey(date)
   const best = await atomic(owner, async store => {
     requireThat(await store.read('config', board), 'NOT_FOUND', '该日题目不存在')
     return store.read('score', store.personal(board))
   })
-  const { entries, rank } = await leaders(board, best)
+  const { entries, rank } = await leaders(board, best, refresh)
   const standing = (entry: Ranking, place: number): Standing => ({
     seconds: entry.seconds, hp: entry.hp, maxHp: entry.maxHp, mine: entry.owner === owner, rank: place,
   })
