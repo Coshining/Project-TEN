@@ -48,12 +48,12 @@ type Database = {
 }
 const cloud = sdk as {
   DYNAMIC_CURRENT_ENV: string
-  init(config: { env: string }): void
+  init(config: { env: string; throwOnNotFound: boolean }): void
   getWXContext(): { OPENID?: string }
   database(): Database
 }
 
-cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
+cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV, throwOnNotFound: false })
 const database = cloud.database()
 
 export function currentUser(): string {
