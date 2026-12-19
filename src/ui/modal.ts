@@ -1,12 +1,17 @@
 import type { View } from './kit.js'
 
+export type ModalRow = {
+  height: number
+  draw: (view: View, left: number, top: number, width: number) => void
+}
+
 type Action = { label: string; run: () => void }
 
 type Content = {
   title: string
-  lines: string[]
+  body: { lines: string[] } | { rows: ModalRow[] }
   actions: Action[]
-  rows?: string[]
+  layout?: { pages: ModalRow[][]; bodyHeight: number }
   page: number
 }
 
@@ -16,7 +21,7 @@ const controlHeight = 44
 const controlStep = 54
 const bodyFont = '16px sans-serif'
 
-function wrap(ctx: CanvasRenderingContext2D, lines: string[], width: number): string[] {
+function wrap(ctx: CanvasRenderingContext2D, lines: string[], width: number): ModalRow[] {
   const rows: string[] = []
   for (const line of lines) {
     for (const paragraph of line.split(/\r\n?|\n/)) {
@@ -31,14 +36,43 @@ function wrap(ctx: CanvasRenderingContext2D, lines: string[], width: number): st
       rows.push(row)
     }
   }
-  return rows
+  return rows.map(text => ({
+    height: lineHeight,
+    draw: (view, left, top) => view.ctx.fillText(text, left, top + lineHeight / 2),
+  }))
+}
+
+function paginate(rows: ModalRow[], available: number) {
+  const total = rows.reduce((sum, row) => sum + row.height, 0)
+  if (total <= available) return { pages: [rows], bodyHeight: Math.max(lineHeight, total) }
+
+  const pages: ModalRow[][] = []
+  let page: ModalRow[] = []
+  let used = 0
+  let bodyHeight = 0
+  for (const row of rows) {
+    if (page.length && used + row.height > available - controlStep) {
+      pages.push(page)
+      page = []
+      used = 0
+    }
+    page.push(row)
+    used += row.height
+    bodyHeight = Math.max(bodyHeight, used)
+  }
+  pages.push(page)
+  return { pages, bodyHeight }
 }
 
 export class Modal {
   private content?: Content
 
   show(title: string, lines: string[], actions: Action[] = []): void {
-    this.content = { title, lines: lines.slice(), actions: actions.slice(), page: 0 }
+    this.content = { title, body: { lines: lines.slice() }, actions: actions.slice(), page: 0 }
+  }
+
+  showRows(title: string, rows: ModalRow[]): void {
+    this.content = { title, body: { rows: rows.slice() }, actions: [], page: 0 }
   }
 
   close(): void {
@@ -60,16 +94,17 @@ export class Modal {
     ctx.font = bodyFont
 
     const innerWidth = width - inset * 2
-    const rows = content.rows ??= wrap(ctx, content.lines, innerWidth)
     const available = view.bottom - view.top - 24
     const actionHeight = Math.ceil(content.actions.length / 2) * controlStep
     const fixedHeight = 92 + actionHeight
-    const needsPaging = rows.length * lineHeight + fixedHeight > available
-    const pagerHeight = needsPaging ? controlStep : 0
-    const capacity = Math.max(1, Math.floor((available - fixedHeight - pagerHeight) / lineHeight))
-    const pageCount = Math.max(1, Math.ceil(rows.length / capacity))
-    content.page = Math.min(content.page, pageCount - 1)
-    const bodyHeight = Math.min(capacity, Math.max(1, rows.length)) * lineHeight
+    if (!content.layout) {
+      const { body } = content
+      const rows = 'rows' in body ? body.rows : wrap(ctx, body.lines, innerWidth)
+      content.layout = paginate(rows, available - fixedHeight)
+    }
+    const { pages, bodyHeight } = content.layout
+    const pageCount = pages.length
+    const pagerHeight = pageCount > 1 ? controlStep : 0
     const cardHeight = fixedHeight + bodyHeight + pagerHeight
     const top = (view.top + view.bottom - cardHeight) / 2
 
@@ -84,10 +119,12 @@ export class Modal {
     ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = '#48291c'
-    const first = content.page * capacity
-    const limit = Math.min(first + capacity, rows.length)
-    for (let index = first; index < limit; index++) {
-      ctx.fillText(rows[index], inset, top + 76 + (index - first + 0.5) * lineHeight)
+    let rowTop = top + 76
+    for (const row of pages[content.page]!) {
+      ctx.save()
+      row.draw(view, inset, rowTop, innerWidth)
+      ctx.restore()
+      rowTop += row.height
     }
     ctx.restore()
 
