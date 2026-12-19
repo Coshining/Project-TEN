@@ -1,0 +1,32 @@
+import type { Member } from '../../game/model.js'
+import type { Challenge, DailyBoard, Match, Score } from '../protocol.js'
+
+export function roster(team: Member[]): string {
+  return team.map(member => `${member.form ?? member.kind} ${member.level}级`).join('、')
+}
+
+export function cardLines(card: Challenge): string[] {
+  const lines = [`挑战短码：${card.code}`]
+  if (card.kind === 'blind') lines.push('同样的十只动物。双方完成分配后才揭晓对手阵容。')
+  else lines.push(`擂主代表：${card.star.form ?? card.star.kind} · 守擂 ${card.defenses} 次`, roster(card.team))
+  return lines
+}
+
+export function scoreLine(score: Score): string {
+  const ratio = score.maxHp ? (100 * score.hp / score.maxHp).toFixed(2) : '0'
+  return `${score.seconds} 秒 · 剩余生命 ${ratio}%`
+}
+
+export function standings(board: DailyBoard): string[] {
+  const { leaders, best } = board
+  return [
+    best ? `我的最佳：第 ${best.rank} 名 · ${scoreLine(best)}` : '尚无个人通关记录',
+    ...leaders.map(row => `第 ${row.rank} 名${row.mine ? '（我）' : ''} · ${scoreLine(row)}`),
+    ...(!leaders.length ? ['尚无人通关'] : []),
+  ]
+}
+
+export const outcomes: Record<Match['outcome'], string> = {
+  blind: '好友盲战', captured: '攻擂成功，已接擂', defended: '擂主守擂成功',
+  draw: '平局，擂主不变', stale: '擂主已更换，本场仅作历史',
+}
