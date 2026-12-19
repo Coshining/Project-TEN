@@ -1,6 +1,6 @@
 ﻿param(
     [Parameter(Position = 0)]
-    [ValidateSet('check', 'build', 'package')]
+    [ValidateSet('check', 'build', 'package', 'dev')]
     [string]$Action = 'build'
 )
 
@@ -22,6 +22,18 @@ function Build-Cloud {
     )
     Copy-Item -LiteralPath 'config/cloud/package.json' -Destination $folder -Force
     Write-Log "云函数 ten 打包目录：$folder"
+}
+
+function Build-DevCloud {
+    Build-Cloud
+    $dev = Join-Path $root 'dist-cloud/ten-dev'
+    $null = New-Item -ItemType Directory -Path $dev -Force
+    Copy-Item -LiteralPath 'dist-cloud/ten/index.js' -Destination $dev -Force
+    $manifest = Get-Content -LiteralPath 'config/cloud/package.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+    $manifest.PSObject.Properties.Remove('type')
+    $manifest.name = 'ten-dev'
+    [IO.File]::WriteAllText((Join-Path $dev 'package.json'), ($manifest | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+    Invoke-Tool 'node.exe' @('--experimental-detect-module', '--check', (Join-Path $dev 'index.js'))
 }
 
 function New-CloudPackage {
@@ -52,6 +64,7 @@ try {
     switch ($Action) {
         'check' { Invoke-TypeCheck 'config/cloud/tsconfig.json' }
         'build' { Build-Cloud }
+        'dev' { Build-DevCloud }
         'package' { New-CloudPackage }
     }
     Write-Log "完成：$Action"
