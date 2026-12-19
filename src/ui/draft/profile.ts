@@ -1,22 +1,18 @@
-import { cloneOf, hatch, recruit, rulesV1 } from '../../combat/rules.js'
+import { cloneOf, comboRatio, hatch, hatchRanks, recruit, rulesV1, skillPower } from '../../combat/rules.js'
 import type { Fighter } from '../../combat/types.js'
-import { fuse, preview } from '../../game/growth.js'
+import { fuse, innateNames, preview, traitNames } from '../../game/growth.js'
 import type { Member, Species } from '../../game/model.js'
 import type { Modal } from '../modal.js'
 
-const innate: Record<Species, string> = {
-  鸡: '孵化', 猪: '生命', 龟: '护盾', 蜂: '攻速', 狼: '狂暴', 兔: '分身',
-}
-const traits: Record<Species, string> = { ...innate, 龟: '护甲', 蜂: '连击' }
-const { chick, turtle, combo, rage, clone, growth } = rulesV1
+const { turtle, combo, rage, clone, growth, claw, pursuit } = rulesV1
 
 type Ability = { kind: Species; name: string; rank: number }
 
 function abilities(member: Member): Ability[] {
-  const result = [{ kind: member.kind, name: innate[member.kind], rank: member.innate }]
+  const result = [{ kind: member.kind, name: innateNames[member.kind], rank: member.innate }]
   for (const kind of Object.keys(member.traits) as Species[]) {
     const rank = member.traits[kind]
-    if (rank) result.push({ kind, name: traits[kind], rank })
+    if (rank) result.push({ kind, name: traitNames[kind], rank })
   }
   return result
 }
@@ -29,14 +25,10 @@ export function tags(member: Member, width: number): string {
 }
 
 function hatchStats(owner: number, rank: number): string {
-  const count = Math.min(chick.cap, rank)
-  const children = Array.from({ length: count }, (_, index) => {
-    const strength = 1 + Math.floor((rank - index - 1) / count)
-    return hatch(owner, index, strength)
-  })
+  const children = hatchRanks(rank).map((strength, index) => hatch(owner, index, strength))
   const values = children.map(child => `${child.unit.hp}/${child.attack}`)
   const stats = new Set(values).size === 1 ? `每只${values[0]}` : values.join('、')
-  return `阵亡孵出${count}只小鸡，生命/攻击${stats}，间隔${children[0].interval}秒`
+  return `阵亡孵出${children.length}只小鸡，生命/攻击${stats}，间隔${children[0].interval}秒`
 }
 
 function effect(skill: Ability, fighter: Fighter): string {
@@ -49,22 +41,26 @@ function effect(skill: Ability, fighter: Fighter): string {
       : `生命上限增加${rank * growth.pigHp}`
     case '龟': {
       if (!native) return `普攻减伤${Math.round(fighter.armor * 100)}%`
-      const shield = turtle.shield + (rank - 1) * turtle.extra
+      const shield = skillPower('turtle', rank)
       return `开场及每${turtle.period}秒给最前同伴加${shield}盾，无同伴时给自己`
     }
     case '蜂': {
       if (native) return `每${fighter.interval}秒普攻，技能每级额外加${growth.beeAttack}攻（从2级起）`
-      const ratio = Math.min(combo.cap, 1 + (rank - 1) * combo.extra)
+      const ratio = comboRatio(rank)
       return `每${combo.every}次普攻追加${Math.round(ratio * 100)}%攻击，初始${Math.round(fighter.attack * ratio)}伤害`
     }
     case '狼': {
-      const bonus = rage.attack + (rank - 1) * rage.extra
+      const bonus = skillPower('rage', rank)
       return `友方每阵亡一只加${bonus}攻，最多${rage.cap}层`
     }
     case '兔': {
       const copy = cloneOf(fighter, 0, rank)
       return `开场分身${clone.duration}秒，生命${copy.unit.hp}、攻击${copy.attack}、间隔${copy.interval}秒`
     }
+    case '刺猬': return `被普攻扣血后反击敌方前排${skillPower('thorns', rank)}点，每步一次，可被盾吸收，不触发反刺`
+    case '猫': return `每普攻${claw.every}次，最后一击追加${skillPower('claw', rank)}点伤害`
+    case '狐狸': return `本步开始时目标生命不高于${pursuit.threshold * 100}%，普攻追加${skillPower('pursuit', rank)}点伤害`
+    case '水牛': return `开场为自己增加${skillPower('guard', rank)}点护盾`
   }
 }
 

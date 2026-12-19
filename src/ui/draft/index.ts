@@ -1,5 +1,6 @@
 import { drawCreature } from '../../art/index.js'
 import { rulesV1 } from '../../combat/rules.js'
+import { innateNames } from '../../game/growth.js'
 import type { Species } from '../../game/model.js'
 import type { Game } from '../../game/rules.js'
 import type { View } from '../kit.js'
@@ -9,20 +10,25 @@ import { drawRoster } from './roster.js'
 
 export { drawBoxScreen } from './box.js'
 
-const skills: Record<Species, string> = {
-  鸡: '孵化 · 阵亡孵出小鸡',
-  猪: '生命 · 血厚能扛伤害',
-  龟: '护盾 · 优先保护同伴',
-  蜂: '攻速 · 快速普通攻击',
-  狼: '狂暴 · 友方阵亡加攻',
-  兔: '分身 · 开场召出分身',
+const { animals, turtle, rage, clone, thorns, claw, pursuit, guard } = rulesV1
+const descriptions: Record<Species, string> = {
+  鸡: '阵亡孵出小鸡',
+  猪: `同种融合另加${rulesV1.growth.pigHp}血`,
+  龟: `优先给同伴${turtle.shield}盾`,
+  蜂: `每${animals.蜂.interval}秒攻击`,
+  狼: `友方阵亡加${rage.attack}攻`,
+  兔: `开场分身${clone.duration}秒`,
+  刺猬: `被普攻扣血反击${thorns.damage}点`,
+  猫: `每${claw.every}击追加${claw.damage}点`,
+  狐狸: `敌血≤${pursuit.threshold * 100}%加${pursuit.damage}伤`,
+  水牛: `开场自带${guard.shield}盾`,
 }
 
 function newcomer(view: View, game: Game, top: number, join: () => void): void {
   const { width, bottom } = view
   const current = game.deck[game.count]
   const next = game.deck[game.count + 1]
-  const stats = rulesV1.animals[current]
+  const stats = animals[current]
   const height = bottom - top - 64
   const middle = top + height / 2
   const size = Math.min(height - 6, 74)
@@ -32,7 +38,7 @@ function newcomer(view: View, game: Game, top: number, join: () => void): void {
   drawCreature(view.ctx, current, 53, middle, size)
   view.text(`${current} · 1级单独上场`, center, middle - spacing, 16, '#974314')
   view.text(`生命 ${stats.hp}  攻击 ${stats.attack}  间隔 ${stats.interval}秒`, center, middle, 14, undefined, 176)
-  view.text(skills[current], center, middle + spacing, 14, '#704631', 170)
+  view.text(`${innateNames[current]} · ${descriptions[current]}`, center, middle + spacing, 14, '#704631', 170)
   if (next) {
     const right = width - 50
     view.text(`下一只 ${next}`, right, top + 13, 13, '#704631')
