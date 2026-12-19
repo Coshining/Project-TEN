@@ -5,7 +5,9 @@ import { parcel } from '../art/parcel'
 import { enemyInfo, type Battle } from '../combat'
 import { preview, type Game } from '../game'
 import type { Member, Species, Stage } from '../game/model'
-import { abilities, chips } from './draft/abilities'
+import { chips } from './draft/abilities'
+import { formEffect } from './draft/effects'
+import { profile } from './draft/profile'
 import { battleReport, reportTools, type BattleReportData } from './reports'
 
 export function icon(shape: IconNode) {
@@ -21,11 +23,6 @@ const skills: Record<Species, [IconNode, string, string]> = {
   猪: [Heart, '生命高，能承受更多伤害', '提高生命上限'],
   兔: [Rabbit, '开战时产生分身', '开战时产生分身'],
   狼: [PawPrint, '友方阵亡后变强', '友方阵亡后触发狂暴'],
-}
-const special: Record<NonNullable<Member['form']>, string> = {
-  飞天铁甲鸡: '连击时获得临时护盾',
-  双生甲猪: '开场分身获得一层护盾',
-  万鸡之王: '自己的召唤物阵亡时，额外强化本体',
 }
 const friends: Species[] = ['狼','兔','鸡','龟','猪','蜂']
 
@@ -101,7 +98,7 @@ export function growth(previous: Game, game: Game, target: number): GrowthFeedba
   const form = after.form!==before?.form ? after.form : undefined
   const discovery = form && !previous.team.some(member=>member.form===form)
   const title = form ?? (before ? preview(before,kind) : `${kind}加入队伍`)
-  const detail = form ? special[form] : title==='仅加属性' ? '特性槽已满，等级和属性提升' : skills[kind][!before || before.kind===kind?1:2]
+  const detail = form ? formEffect(after) : title==='仅加属性' ? '特性槽已满，等级和属性提升' : skills[kind][!before || before.kind===kind?1:2]
   const html = `<div class="reward ${discovery?'reveal':''}">
     ${discovery ? `<strong>${icon(Sparkles)}发现新形态</strong>`:''}
     ${creature(after.kind,after)}<h2>${icon(form?Sparkles:skills[kind][0])}${title}</h2>
@@ -126,11 +123,8 @@ export function result(game: Game,battle: Battle,reports:BattleReportData[] = []
   </section>`
 }
 
-export function abilityDialog(member: Member) {
-  const skillsText = abilities(member).map(({kind,rank,name})=>
-    `<p><strong>${name} ${rank}级</strong>　${skills[kind][kind===member.kind?1:2]}</p>`).join('')
-  return popup(`${member.form??member.kind} · ${member.level}级`,
-    `<div class="ability-profile">${creature(member.kind,member)}${skillsText}${member.form?`<p><strong>特殊形态</strong>　${special[member.form]}</p>`:''}</div>`)
+export function abilityDialog(member: Member, game: Game): string {
+  return popup(`${member.form ?? member.kind} · ${member.level}级`, profile(member, game))
 }
 
 export function popup(title: string, body: string) {

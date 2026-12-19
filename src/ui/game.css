@@ -33,13 +33,16 @@
 .ability-more {background:#fff8e8;color:#744126}
 .ability-chips .compact {display:none}
 @container (max-width:109px) {
-  .ability-chips .extra {display:none}
-  .ability-chips .compact {display:block}
+  .ability-chips {font-size:11px}
+  .ability-tag,.ability-more {padding-inline:2px}
   .member {font-size:12px}
 }
+@container (width < 100px) {
+  .ability-chips .extra {display:none}
+  .ability-chips .compact {display:block}
+}
 @container (max-width:79px) {
-  .ability-chips,.member {font-size:11px}
-  .ability-tag,.ability-more {padding-inline:2px}
+  .member {font-size:11px}
   .level {padding-inline:3px;gap:2px;font-size:12px}
   .inspect .lucide {width:15px;height:15px}
   .tip {padding:2px 1px;border-width:1px}
@@ -83,7 +86,24 @@
 .enemy-profile,.ability-profile {display:grid;gap:9px;line-height:1.6}
 .enemy-profile>span {width:136px;justify-self:center}
 .enemy-profile p,.ability-profile p {margin:0}
-.ability-profile>.creature {width:104px;justify-self:center}
+dialog.board:has(.ability-profile) {width:min(94vw,410px);max-height:92dvh;padding:20px 15px 16px}
+dialog:has(.ability-profile) h2 {padding-right:50px;min-height:36px;display:flex;align-items:center}
+dialog:has(.ability-profile) .dialog-body {margin:10px 0 14px;max-height:calc(92dvh - 164px);overflow-y:auto;overscroll-behavior:contain}
+.ability-profile {font-size:14px;font-variant-numeric:tabular-nums}
+.ability-summary {display:flex;align-items:center;justify-content:center;gap:16px;font-size:16px}
+.ability-summary .creature {width:clamp(52px,10svh,78px)}
+.ability-stats {width:100%;border-collapse:collapse;text-align:center;font-size:13px}
+.ability-stats th,.ability-stats td {padding:3px 1px}
+.ability-stats th:first-child {text-align:left;padding-left:5px}
+.ability-stats thead {background:#f3dfaa}
+.ability-stats tbody tr {border-bottom:1px dashed #d8bd91}
+.ability-stats td:nth-child(3),.ability-stats small {color:#226126;font-weight:900}
+.ability-stats small {font-size:12px;white-space:nowrap}
+.ability-profile h3 {font:18px var(--display);-webkit-text-stroke:.3px;margin:0 0 5px}
+.ability-profile p+p {margin-top:5px}
+.ability-profile p strong {display:inline-block;margin-right:6px;color:#864017}
+.ability-changes {background:#dff5c8;border-radius:14px;padding:9px 11px}
+.ability-changes p strong {color:#215923}
 .enemy-link:focus-visible,.inspect:focus-visible,.member:focus-visible {outline:3px solid #046da3;outline-offset:-2px}
 @media (max-width:430px) {
   .newcomer {gap:4px}
