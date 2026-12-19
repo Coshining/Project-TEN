@@ -6,14 +6,14 @@ import { meadow } from './art/meadow'
 import { assign, finish, interest, load, restart } from './game'
 import type { Stage } from './game/model'
 import { simulate, type Battle } from './combat'
-import { abilityDialog, audioSettings, draft, enemyDialog, growth, home, popup, result, stageTitle } from './ui/screens'
+import { abilityDialog, draft, enemyDialog, growth, home, popup, result, stageTitle } from './ui/screens'
 import { reportBody, restoreReports, trialReport, type BattleReportData } from './ui/reports'
 import { play } from './ui/arena'
-import { playMusic, playSound, setMusicEnabled, setSoundEnabled } from './audio'
+import { mountAudio, playSound, setScene } from './audio'
 
 const root = document.querySelector<HTMLElement>('#game')!
 root.insertAdjacentHTML('beforebegin', meadow())
-root.insertAdjacentHTML('afterend',audioSettings())
+mountAudio()
 const initial = load()
 let game = initial.game
 let transition = 0
@@ -22,6 +22,7 @@ let reports: BattleReportData[] = restoreReports(game)
 function render() {
   clearTimeout(transition)
   transition = 0
+  setScene(game.phase!=='battle' ? 'draft' : game.count===10 ? 'boss' : 'trial')
   if (game.phase==='box') root.innerHTML = home()
   else if (game.phase==='draft') root.innerHTML = draft(game,reports)
   else {
@@ -35,9 +36,10 @@ function render() {
 function completeBattle(stage: Stage, battle: Battle) {
   if (game.phase!=='battle' || game.count!==stage) return
   game = finish(game,`${battle.result} · ${battle.fact}`)
+  setScene('draft')
+  playSound(battle.result==='胜利'?'胜利':'失败')
   if (stage===10) {
     root.innerHTML = result(game,battle,reports)
-    if (battle.result==='胜利') playSound('胜利')
     return
   }
   reports.push({stage,battle})
@@ -52,7 +54,7 @@ function allocate(target: number) {
   game = assign(previous,previous.count,target)
   if (game===previous) return
   const feedback = growth(previous,game,target)
-  playSound(feedback.html.includes('发现新形态')?'进化':target?'融合':'招募')
+  playSound(feedback.sound)
   root.innerHTML = feedback.html
   transition = window.setTimeout(render,feedback.duration)
 }
@@ -72,18 +74,7 @@ function explain(title: string, text: string) {
 root.addEventListener('click', event=>{
   if (!(event.target instanceof Element)) return
   const button = event.target.closest('button')
-  if (!button) return
-  if (button.dataset.audio) {
-    playMusic()
-    const setting=button.dataset.audio
-    const enabled=button.getAttribute('aria-pressed')!=='true'
-    if(setting==='music')setMusicEnabled(enabled)
-    else setSoundEnabled(enabled)
-    button.setAttribute('aria-pressed',String(enabled))
-    button.lastChild!.textContent=setting==='music'?`音乐${enabled?'开':'关'}`:`音效${enabled?'开':'关'}`
-    return
-  }
-  if (!root.contains(button)) return
+  if (!button || !root.contains(button)) return
   const {action,target,history,stage,inspect,enemy} = button.dataset
   if (action==='close') button.closest('dialog')?.close()
   else if (history==='log' || history==='rank') {
@@ -107,10 +98,10 @@ root.addEventListener('click', event=>{
     showDialog(enemyDialog(game.seed,Number(enemy) as Stage))
   }
   else if (transition) return
-  else if (action==='open') {playMusic();allocate(0)}
-  else if (target!==undefined) {playMusic();allocate(Number(target))}
+  else if (action==='open') allocate(0)
+  else if (target!==undefined) allocate(Number(target))
   else if (action==='same'||action==='change') {
-    reports=[]
+    reports = []
     game = restart(game,action==='same')
     render()
   } else if (action==='interest') {
