@@ -6,7 +6,10 @@ import type { Stage } from '../game/model'
 import { icon, stageTitle } from './screens'
 import { playback } from './battle/playback'
 import { formation, mount, refresh, type Actor } from './battle/actors'
+import { attacks } from './battle/attacks'
+import { Motion } from './battle/motion'
 import './battle/arena.css'
+import './battle/effects.css'
 
 function sound(frame: Frame) {
   if (frame.effects.some(effect => effect.kind === 'shield' || effect.granted)) playSound('护盾')
@@ -32,8 +35,11 @@ export function play(root: HTMLElement, game: Game, battle: Battle, onFinish: (b
   const positions = formation(ground, battle.frames)
   const actors = new Map<number, Actor>()
   const retired = new Set<number>()
+  let motion: Motion | undefined
 
-  playback(root, battle, frame => {
+  playback(root, battle, (frame, speed) => {
+    motion?.clear()
+    motion = new Motion(speed)
     time.textContent = `${Math.max(0, Math.ceil(battle.limit - frame.time))} 秒`
     for (const unit of frame.units) {
       if (retired.has(unit.id)) continue
@@ -48,12 +54,17 @@ export function play(root: HTMLElement, game: Game, battle: Battle, onFinish: (b
         bar.style.transform = `scaleX(${unit.hp / unit.maxHp})`
         vitality.textContent = `${unit.hp} / ${unit.maxHp}`
       }
-      if (!unit.hp) {
-        retired.add(unit.id)
-        actors.delete(unit.id)
-        actor.slot.remove()
-      }
+    }
+    attacks(motion, frame, actors, actors.get(foe.id)!)
+    for (const [id, actor] of actors) {
+      if (actor.unit.hp) continue
+      retired.add(id)
+      actors.delete(id)
+      actor.slot.remove()
     }
     sound(frame)
-  }, () => onFinish(battle))
+  }, () => {
+    motion?.clear()
+    onFinish(battle)
+  })
 }

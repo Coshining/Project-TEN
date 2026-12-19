@@ -1,0 +1,53 @@
+.arena .battle-fx {
+  display: block;
+  pointer-events: none;
+  position: absolute;
+  opacity: 0;
+  z-index: 6;
+}
+.arena .rush-trail {
+  top: 50%;
+  left: 50%;
+  height: min(44%, 36px);
+  translate: 0 -50%;
+  transform-origin: 0 50%;
+  z-index: -1;
+  background: linear-gradient(90deg, #fff5ba00, #fff9bb 60%, white);
+  clip-path: polygon(0 12%, 100% 0, 100% 100%, 8% 84%, 73% 71%, 0 51%, 82% 33%);
+}
+.arena .enemy .rush-trail { background: linear-gradient(90deg, #935cf700, #b789ff 58%, #fff) }
+.arena .strike-mark {
+  translate: -50% -50%;
+  width: clamp(38px, 40%, 79px);
+  aspect-ratio: 1;
+  filter: drop-shadow(0 2px #d0471d);
+}
+.arena .strike-mark::before, .arena .strike-mark::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #ffb511;
+  clip-path: polygon(48% 0, 58% 31%, 89% 7%, 76% 40%, 100% 48%, 73% 58%, 93% 87%, 60% 73%, 47% 100%, 38% 69%, 9% 92%, 24% 60%, 0 49%, 28% 37%, 12% 10%, 42% 30%);
+}
+.arena .strike-mark::after { inset: 15%; background: #fffde7 }
+.arena .strike-mark[data-kind='怪'] { width: clamp(55px, 87%, 105px) }
+.arena .strike-mark[data-kind='怪']::before { background: #fc6044 }
+.arena .strike-mark[data-kind='狼']::after {
+  inset: -16%;
+  clip-path: polygon(0 80%, 54% 0, 12% 76%, 75% 0, 26% 90%, 100% 0, 33% 100%, 26% 90%, 18% 94%, 12% 76%);
+  background: #ffefdc;
+  filter: drop-shadow(2px 2px #dd2514);
+}
+.arena .strike-mark[data-kind='蜂']::after {
+  inset: -28% 10%;
+  clip-path: polygon(48% 0, 59% 46%, 100% 50%, 59% 54%, 48% 100%, 40% 54%, 0 50%, 40% 46%);
+}
+.arena .slam-ring {
+  width: 155%;
+  height: 54%;
+  left: -27.5%;
+  top: 60%;
+  border: 5px solid #fff9d4;
+  border-radius: 50%;
+  box-shadow: 0 4px #bd7f3580, inset 0 -3px #ffe26a;
+}
