@@ -94,7 +94,9 @@ try {
     }
     if (choice!==10) await page.locator('[data-action="continue"]').click()
   }
-  await page.locator('.result').waitFor()
+  await page.locator('.result').evaluate(async panel => {
+    await Promise.all(panel.getAnimations().map(animation => animation.finished))
+  })
   await snap('result')
   if(errors.length)throw Error(errors.join('; '))
   console.log('T01: draft, history, combat and result passed at 360px')
