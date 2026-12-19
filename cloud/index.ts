@@ -1,7 +1,7 @@
 import type { TenData, TenError, TenRequest, TenResponse } from '../src/online/protocol.js'
 import type { CollectionRequest } from '../src/collection/protocol.js'
 import { Refusal, requireThat } from './core/check.js'
-import { atomic, currentUser, digest, limitUsage, type Store } from './core/store.js'
+import { atomic, currentUser, digest, limitUsage, sweepExpired, type Store } from './core/store.js'
 import { daily, enroll, ranking, submitDaily } from './daily.js'
 import { create, history, lookup, replay, start, submitDuel } from './friends.js'
 import { load, loadOrdinary, save } from './ordinary.js'
@@ -48,6 +48,7 @@ export async function main(event: unknown): Promise<TenResponse> {
     const openid = currentUser()
     const owner = digest(openid)
     await atomic(owner, limitUsage)
+    await sweepExpired().catch(() => undefined)
     if (event.action === 'reward' || event.action === 'profile' || event.action === 'decorate') {
       return await handleRewards(event, {
         openid,

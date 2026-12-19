@@ -6,6 +6,13 @@ import { completed, extendsGame, requireThat, runId } from './core/check.js'
 import { digest, type Host, type Store } from './core/store.js'
 import { official } from './ordinary.js'
 
+const challengeLifetime = 7 * 86400000
+const replayLifetime = 30 * 86400000
+
+function requireReplay(match: Match, now: number): void {
+  requireThat(match.settledAt + replayLifetime > now, 'EXPIRED', '对战回放已超过保留期限')
+}
+
 function normalize(key: string): string {
   requireThat(typeof key === 'string' && /^(?:[a-f0-9]{8}|[a-f0-9]{32})$/i.test(key), 'INVALID', '无效的挑战编号或短码')
   return key.toUpperCase()
@@ -41,13 +48,13 @@ export async function create(store: Store, request: TenRequest<'create'>): Promi
   const id = randomBytes(16).toString('hex').toUpperCase()
   const code = randomBytes(4).toString('hex').toUpperCase()
   requireThat(!await store.read('code', code) && !await store.read('challenge', id), 'CONFLICT', '生成编号冲突，请重试')
-  const base = { id, code, version, seed: game.seed, expiresAt: store.now + 7 * 86400000 }
+  const base = { id, code, version, seed: game.seed, expiresAt: store.now + challengeLifetime }
   const card: Challenge = kind === 'blind' ? { ...base, kind } : {
     ...base, kind, team: game.team, star: representative(game, battle), defenses: 0, revision: 1,
   }
-  await store.write('challenge', id, { owner: store.owner, game, card })
-  await store.write('code', code, { id })
-  await store.write('published', key, { id })
+  await store.write('challenge', id, { owner: store.owner, game, card }, card.expiresAt)
+  await store.write('code', code, { id }, card.expiresAt)
+  await store.write('published', key, { id }, card.expiresAt)
   return card
 }
 
@@ -55,9 +62,11 @@ export async function start(store: Store, request: TenRequest<'start'>): Promise
   const key = store.personal(runId(request.runId))
   const binding = await store.read('run', key)
   if (binding) {
+    requireThat(binding.kind !== 'retired', 'EXPIRED', '对局已过期')
     const token = normalize(request.key)
     requireThat(binding.kind === 'duel' && [binding.host.card.id, binding.host.card.code].includes(token),
       'CONFLICT', '局号已绑定其他题目')
+    requireThat(binding.host.card.expiresAt > store.now, 'EXPIRED', '挑战已过期')
     return binding.host.card
   }
   const host = await findHost(store, request.key)
@@ -66,7 +75,7 @@ export async function start(store: Store, request: TenRequest<'start'>): Promise
   if (card.kind === 'arena' && request.revision !== undefined) {
     requireThat(request.revision === card.revision, 'CONFLICT', '擂主已更换，请刷新阵容')
   }
-  await store.write('run', key, { kind: 'duel', host })
+  await store.write('run', key, { kind: 'duel', host }, card.expiresAt)
   return card
 }
 
@@ -79,11 +88,12 @@ async function resolveArena(store: Store, snapshot: Challenge, game: Game, battl
     const successor = {
       ...card, revision: card.revision + 1, defenses: 0, team: game.team, star: representative(game, battle),
     }
-    await store.write('challenge', card.id, { card: successor, owner: store.owner, game })
+    await store.write('challenge', card.id, { card: successor, owner: store.owner, game }, card.expiresAt)
     return 'captured'
   }
   if (battle.result === '失败') {
-    await store.write('challenge', card.id, { ...active, card: { ...card, defenses: card.defenses + 1 } })
+    const defended = { ...active, card: { ...card, defenses: card.defenses + 1 } }
+    await store.write('challenge', card.id, defended, card.expiresAt)
     return 'defended'
   }
   return 'draw'
@@ -99,17 +109,19 @@ function fight(game: Game, host: Host) {
 
 async function record(store: Store, owner: string, match: Match, previous: Match[]): Promise<void> {
   const others = previous.filter(row => row.runId !== match.runId)
-  await store.write('history', owner, { matches: [match, ...others.slice(0, 29)] })
+  await store.write('history', owner, { matches: [match, ...others.slice(0, 29)] }, store.now + replayLifetime)
 }
 
 export async function submitDuel(store: Store, input: Game): Promise<DuelResult> {
   const { game } = completed(input)
   const key = store.personal(game.id)
   const binding = await store.read('run', key)
+  requireThat(binding?.kind !== 'retired', 'EXPIRED', '对局已过期')
   requireThat(binding?.kind === 'duel', 'FORBIDDEN', '该局未绑定好友挑战')
   const { host } = binding
   const { card } = host
   if (binding.game && binding.match) {
+    requireReplay(binding.match, store.now)
     requireThat(extendsGame(game, binding.game), 'CONFLICT', '本局已提交其他选择')
     const result = fight(game, host)
     return { ...binding.match, ...result, role: 'attacker', result: result.battle.result }
@@ -127,15 +139,17 @@ export async function submitDuel(store: Store, input: Game): Promise<DuelResult>
   const defender: Match = {
     ...match, runId: alias, role: 'defender', result: `守方 · 攻方${result.battle.result}`,
   }
-  await store.write('run', key, { ...binding, game, match })
-  await store.write('replay', `${host.owner}:${alias}`, { key })
+  const purgeAt = store.now + replayLifetime
+  await store.write('run', key, { ...binding, game, match }, purgeAt)
+  await store.write('replay', `${host.owner}:${alias}`, { key }, purgeAt)
   await record(store, store.owner, match, previous)
   await record(store, host.owner, defender, defended)
   return { ...match, ...result, result: result.battle.result }
 }
 
 export async function history(store: Store, owner = store.owner): Promise<Match[]> {
-  return (await store.read('history', owner))?.matches ?? []
+  const matches = (await store.read('history', owner))?.matches ?? []
+  return matches.filter(match => match.settledAt + replayLifetime > store.now)
 }
 
 export async function replay(store: Store, id: string): Promise<DuelResult> {
@@ -145,6 +159,7 @@ export async function replay(store: Store, id: string): Promise<DuelResult> {
   const binding = await store.read('run', key)
   requireThat(binding?.kind === 'duel' && binding.game && binding.match, 'NOT_FOUND', '未找到本人已结算的对战')
   requireThat(!defending || binding.host.owner === store.owner, 'FORBIDDEN', '该回放不属于本人')
+  requireReplay(binding.match, store.now)
   const result = fight(completed(binding.game).game, binding.host)
   return {
     ...binding.match, ...result, runId: id, role: defending ? 'defender' : 'attacker', result: result.battle.result,

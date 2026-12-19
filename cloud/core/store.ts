@@ -6,6 +6,7 @@ import { requireThat } from './check.js'
 
 export type Host = { card: Challenge; owner: string; game: Game }
 export type Binding =
+  | { kind: 'retired' }
   | { kind: 'ordinary'; save: CloudSave }
   | { kind: 'daily'; config: DailyConfig; game?: Game }
   | { kind: 'duel'; host: Host; game?: Game; match?: Match }
@@ -24,9 +25,11 @@ type Records = {
   score: Ranking
 }
 
+type Stored = { value: Records[keyof Records]; purgeAt?: number; category?: keyof Records }
 type DocumentRef = {
-  get(): Promise<{ data: { value: unknown } | null }>
-  set(input: { data: { value: Records[keyof Records] } }): Promise<unknown>
+  get(): Promise<{ data: Stored | null }>
+  set(input: { data: Stored }): Promise<unknown>
+  remove(): Promise<unknown>
 }
 type Reference = { collection(name: string): { doc(id: string): DocumentRef } }
 type ScoreQuery = {
@@ -38,7 +41,10 @@ type ScoreQuery = {
 type Database = {
   runTransaction<Result>(callback: (transaction: Reference) => Promise<Result>): Promise<Result>
   command: { lt(order: number): unknown }
-  collection(name: string): { where(filter: { 'value.board': string; 'value.order'?: unknown }): ScoreQuery }
+  collection(name: string): {
+    where(filter: { 'value.board': string; 'value.order'?: unknown }): ScoreQuery
+    where(filter: { purgeAt: unknown }): { limit(count: number): { get(): Promise<{ data: { _id: string }[] }> } }
+  }
 }
 const cloud = sdk as {
   DYNAMIC_CURRENT_ENV: string
@@ -72,13 +78,39 @@ export class Store {
     return data?.value as Records[Name] | undefined
   }
 
-  async write<Name extends keyof Records>(name: Name, key: string, value: Records[Name]): Promise<void> {
-    await this.doc(name, key).set({ data: { value } })
+  async write<Name extends keyof Records>(name: Name, key: string, value: Records[Name], purgeAt?: number): Promise<void> {
+    const data = purgeAt === undefined ? { value } : { value, purgeAt, category: name }
+    await this.doc(name, key).set({ data })
   }
 
   personal(key: string): string {
     return `${this.owner}:${key}`
   }
+}
+
+let nextSweep = 0
+
+export async function sweepExpired(): Promise<void> {
+  const now = Date.now()
+  if (now < nextSweep) return
+  nextSweep = now + 60000
+  const { data } = await database.collection('ten').where({ purgeAt: database.command.lt(now) }).limit(12).get()
+  if (!data.length) return
+  await database.runTransaction(async transaction => {
+    const expired: { ref: DocumentRef; category: keyof Records }[] = []
+    for (const row of data) {
+      const ref = transaction.collection('ten').doc(row._id)
+      const latest = (await ref.get()).data
+      if (latest?.purgeAt && latest.purgeAt <= now && latest.category) {
+        expired.push({ ref, category: latest.category })
+      }
+    }
+    for (const { ref, category } of expired) {
+      if (category === 'run') await ref.set({ data: { value: { kind: 'retired' } } })
+      else if (['challenge', 'code', 'published', 'replay', 'history'].includes(category)) await ref.remove()
+    }
+  })
+  if (data.length === 12) nextSweep = now + 1000
 }
 
 export function atomic<Result>(owner: string, perform: (store: Store) => Promise<Result>): Promise<Result> {
