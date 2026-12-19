@@ -18,6 +18,7 @@ type Records = {
   challenge: Host
   code: { id: string }
   published: { id: string }
+  replay: { key: string }
   history: { matches: Match[] }
   config: DailyConfig
   score: Ranking

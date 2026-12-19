@@ -21,11 +21,12 @@ export type Match = {
   challengeId: string
   kind: ChallengeKind
   revision: number
-  result: Battle['result']
+  role: 'attacker' | 'defender'
+  result: Battle['result'] | `守方 · 攻方${Battle['result']}`
   settledAt: number
   outcome: 'blind' | 'captured' | 'defended' | 'draw' | 'stale'
 }
-export type DuelResult = Match & { team: Member[]; opponent: Member[]; battle: Battle }
+export type DuelResult = Match & { result: Battle['result']; team: Member[]; opponent: Member[]; battle: Battle }
 export type CloudSave = { game: Game; revision: number; savedAt: number }
 
 export type RewardRequest = {
