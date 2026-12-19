@@ -1,4 +1,4 @@
-.draft,.arena {width:min(100%,560px);min-height:100svh;display:flex;flex-direction:column;padding:clamp(12px,3svh,32px) 10px 24px;gap:12px}
+.draft {width:min(100%,560px);min-height:100svh;display:flex;flex-direction:column;padding:64px 10px 24px;gap:12px}
 .row {display:flex;align-items:center;justify-content:space-between;gap:6px}
 .row strong,.star strong {font:22px var(--display);-webkit-text-stroke:.45px}
 .row > span {font-size:14px}
@@ -39,45 +39,12 @@
 .draft .primary {width:100%}
 .reward {display:grid;justify-items:center;gap:18px;animation:appear .23s ease-out;text-align:center}
 .reward .creature {width:min(52vw,28svh,240px);filter:drop-shadow(0 10px 0 #61903744)}
-.reward p,.events span {background:var(--ink);color:white;padding:6px 14px;border-radius:16px}
+.reward p {background:var(--ink);color:white;padding:6px 14px;border-radius:16px}
 .reward h2,.reward strong {paint-order:stroke fill;-webkit-text-stroke:6px var(--paper);font:clamp(30px,7vw,48px) var(--display)}
 .reward.reveal .creature {animation:evolve .8s ease-out both}
 @keyframes appear {from{scale:.84;opacity:.35}}
 @keyframes evolve {0%{scale:.7;filter:brightness(3)}60%{scale:1.1;filter:drop-shadow(0 0 24px gold)}}
-.arena {text-align:center;justify-content:space-between;align-items:center}
-.arena header {width:100%;margin-top:44px}
-.arena time {font-size:19px}
-.battle-ground {position:relative;width:100%;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:22px 0 12px}
-.enemy {z-index:2;width:min(64vw,37svh,286px);position:relative;filter:drop-shadow(0 8px 0 #57352745)}
-.boss-name {font-size:clamp(23px,6vw,33px);margin:0 auto 9px;width:max-content;max-width:100%;border-radius:20px;padding:4px 16px;background:#fff2c6;border:3px solid #5b3527;box-shadow:0 4px #5a3929}
-.enemy-portrait {background:#fff8dd;border:4px solid #60372b;border-radius:36% 36% 28% 28%;padding:6px;box-shadow:inset 0 0 0 5px #efce8c,0 6px #5a3929}
-.enemy-portrait .fighter>.creature {width:100%;min-height:120px;filter:drop-shadow(0 5px 0 #5b372c40)}
-.enemy-portrait .fighter span {display:none}
-.enemy-portrait .life {width:100%;border-width:3px;margin:8px 0 3px}
-.enemy-portrait .life div {height:16px;transition:width .12s ease-out}
-.enemy-portrait .damage-number {position:absolute;top:8%;right:-8%;font-size:clamp(29px,8vw,50px)}
-.boss-vital {position:absolute;top:72%;right:-10%;border:3px solid #503020;border-radius:20px;padding:4px 10px;background:#ffe887;box-shadow:0 3px #503020;font-size:14px}
-.allies {width:100%;display:flex;justify-content:center;flex-wrap:wrap;row-gap:10px;--motion:-14px}
-.allies .fighter {width:calc(100% / var(--columns));max-width:18svh;font-size:12px}
-.fighter .creature {width:88%;margin:auto}
-.fighter span {display:block;margin-top:4px;text-shadow:1px 1px white}
-.fighter b {color:#1653a6}
-.fighter.out {opacity:.42;filter:grayscale(1)}
-.fighter.strike .creature {animation:strike .2s ease-out}
-.fighter.impacted .creature {animation:impact .32s ease-out}
-.fighter.shielded .creature {animation:guard .4s ease-out;filter:drop-shadow(0 0 12px #43cfff)}
-.damage-number {position:relative;z-index:2;color:#bc301a;font:900 clamp(17px,5vw,27px) var(--display);-webkit-text-stroke:1.8px white;paint-order:stroke fill;text-shadow:0 2px #552b1c;pointer-events:none;animation:damage-pop .62s ease-out both}
-.damage-number.heavy {font-size:clamp(24px,7vw,39px);color:#ff541c;-webkit-text-stroke:2px #ffed99}
-.damage-number.shield {font-size:13px;color:#007db2}
-@keyframes impact {12%{translate:-10px 3px;rotate:-7deg;filter:brightness(3)}35%{translate:9px -4px;rotate:6deg}70%{translate:-4px 1px;rotate:-2deg}100%{translate:none;rotate:0;filter:none}}
-@keyframes guard {30%{scale:1.17;filter:drop-shadow(0 0 16px #65ddff) brightness(1.35)}100%{scale:1;filter:none}}
-@keyframes damage-pop {0%{translate:0 13px;scale:.45;opacity:0}20%{opacity:1}100%{translate:0 -19px;scale:1.2;opacity:0}}
-@keyframes strike {50%{translate:0 var(--motion);scale:1.1}}
-.life {width:88%;background:#694435;border:2px solid var(--ink);border-radius:8px;margin:auto;overflow:hidden}
-.life div {height:7px;background:#69ed57}
-.enemy .life div {height:10px;background:#fb5f54}
-.events {min-height:72px;display:grid;align-content:center;justify-items:center;gap:4px;font-size:14px}
-.result {width:min(94vw,435px);margin:20px 0;display:grid;gap:14px;text-align:center;animation:appear .25s ease-out}
+.result {width:min(94vw,435px);margin:64px 0 20px;display:grid;gap:14px;text-align:center;animation:appear .25s ease-out}
 .star {display:flex;align-items:center;gap:12px;text-align:left;font-size:14px}
 .star .creature {width:30%;flex:none}
 .star p {margin-top:4px}
@@ -91,19 +58,8 @@
 .log-events {border-top:1px solid #d8bd91;padding-top:6px}
 .log-events p {margin:4px 0;font-size:12px}
 .log-events time {display:inline-block;min-width:48px;color:#825b33}
-.trial-reports {display:grid;gap:5px}
-.trial-reports .journal {max-height:106px;padding:4px 8px}
-.trial-reports .log-events {display:none}
-.trial-result {width:min(94vw,435px);margin:auto;display:grid;justify-items:center;gap:12px}
+.trial-result {width:min(94vw,435px);margin:auto;padding-top:64px;display:grid;justify-items:center;gap:12px}
 .trial-result .journal,.trial-result .plain {width:100%}
-.fight-controls {width:100%;display:flex;gap:12px}
-.fight-controls button {flex:1}
-.audio-settings {position:absolute;z-index:3;left:12px;top:max(env(safe-area-inset-top),12px);display:flex;gap:6px}
-.audio-settings[aria-label] {position:fixed}
-.audio-settings button {min-width:74px;min-height:40px;padding:4px 8px;background:#fff9e2;border:2px solid #573426;border-radius:22px;box-shadow:0 3px #573426;display:flex;align-items:center;justify-content:center;font-size:13px}
-.audio-settings button[aria-pressed="false"] {opacity:.7;background:#eadabe}
-.audio-settings .lucide {width:15px}
-.trial-reports .journal[open] .log-events {display:block}
 .damage-rank li>span {display:inline-flex;align-items:center;gap:3px}
 .damage-rank .creature {width:32px}
 .interest {color:#7c4c2e;text-decoration:underline;text-underline-offset:4px;font-size:14px}
@@ -119,10 +75,9 @@
   .row span {font-size:13px}
 }
 @media (max-height:680px) {
-  .draft,.arena {gap:8px;padding-block:10px 16px}
+  .draft {gap:8px;padding-bottom:16px}
   .roster {gap:10px}
   .members {row-gap:8px}
   .member .creature {max-height:14svh}
   .newcomer {margin-bottom:6px}
 }
-@media(prefers-reduced-motion:reduce) {.fighter.impacted .creature,.fighter.shielded .creature,.fighter.strike .creature,.damage-number {animation-duration:.01ms!important}}

@@ -1,10 +1,11 @@
-import { createElement, CircleHelp, Egg, Heart, Info, Music2, MousePointerClick, PawPrint, Plus, RotateCcw,
+import { createElement, CircleHelp, Egg, Heart, Info, MousePointerClick, PawPrint, Plus, RotateCcw,
   Shield, Shuffle, SkipForward, Sparkles, Swords, Trophy, Zap, X, Rabbit, PackageOpen, type IconNode } from 'lucide'
 import { creature } from '../art/creatures'
 import { parcel } from '../art/parcel'
 import { enemyInfo, type Battle } from '../combat'
 import { preview, type Game } from '../game'
 import type { Member, Species, Stage } from '../game/model'
+import { battleReport, reportTools, type BattleReportData } from './reports'
 
 export function icon(shape: IconNode) {
   const svg = createElement(shape)
@@ -52,17 +53,6 @@ export function home() {
   </section>`
 }
 
-export function audioSettings() {
-  const music=readAudioPreference('project-ten:music-enabled')
-  const sound=readAudioPreference('project-ten:sound-enabled')
-  return `<div class="audio-settings"><button data-audio="music" aria-pressed="${music}">${icon(Music2)}${music?'音乐开':'音乐关'}</button>
-    <button data-audio="sound" aria-pressed="${sound}">${icon(Sparkles)}${sound?'音效开':'音效关'}</button></div>`
-}
-
-function readAudioPreference(key:string) {
-  try { return localStorage.getItem(key)!=='false' } catch { return true }
-}
-
 export function stageTitle(stage: Stage) {
   return stage===3?'第一次试炼':stage===6?'第二次试炼':'最终决战'
 }
@@ -93,7 +83,8 @@ export function draft(game: Game,reports:BattleReportData[] = []) {
   const marks = deck.map((_,index)=>`<i class="${index<count?'done':index===count?'current':''}"></i>`).join('')
   return `<section class="draft">
     <header class="board"><div class="row"><strong>第 ${count+1} / 10 只</strong>
-      <button class="enemy-link" data-enemy="${stage}">${icon(Swords)}${warning} · ${encounter.name}</button></div><div class="progress">${marks}</div></header>
+      <button class="enemy-link" data-enemy="${stage}">${icon(Swords)}${warning} · ${encounter.name}</button></div>
+      <div class="progress">${marks}</div>${reportTools(reports)}</header>
     <div class="roster" data-size="${team.length}">
       <h2>${icon(MousePointerClick)}点队员融合</h2>
       <div class="members">${team.map(member=>card(member,current)).join('')}</div>
@@ -105,9 +96,9 @@ export function draft(game: Game,reports:BattleReportData[] = []) {
   </section>`
 }
 
-export type BattleReportData={stage:Stage;battle:Battle}
+type GrowthFeedback = { html: string; duration: number; sound: '进化' | '融合' | '招募' }
 
-export function growth(previous: Game, game: Game, target: number) {
+export function growth(previous: Game, game: Game, target: number): GrowthFeedback {
   const before = previous.team.find(member=>member.id===target)
   const after = game.team.find(member=>member.id===(target||game.count))!
   const kind = previous.deck[previous.count]
@@ -119,7 +110,7 @@ export function growth(previous: Game, game: Game, target: number) {
     ${discovery ? `<strong>${icon(Sparkles)}发现新形态</strong>`:''}
     ${creature(after.kind,after)}<h2>${icon(form?Sparkles:skills[kind][0])}${title}</h2>
     <p>${detail}</p><button class="plain" data-action="next">${icon(SkipForward)}${discovery?'跳过演出':'继续'}</button></div>`
-  return {html, duration: discovery?2600:before?960:700}
+  return {html, duration: discovery?2600:before?960:700, sound: discovery?'进化':before?'融合':'招募'}
 }
 
 export function result(game: Game,battle: Battle,reports:BattleReportData[] = []) {
@@ -137,14 +128,6 @@ export function result(game: Game,battle: Battle,reports:BattleReportData[] = []
     <button class="plain" data-action="change">${icon(Shuffle)}换十只</button>
     ${game.tutorial?'':`<button class="interest" data-action="interest">${label}（模拟）</button>`}
   </section>`
-}
-
-export function battleReport(battle: Battle,title: string) {
-  const entries=battle.frames.flatMap(frame=>frame.events.map(text=>`<p><time>${frame.time}秒</time>${text}</p>`))
-  const ranking=[...battle.damages].sort((first,second)=>second.damage-first.damage)
-  return `<details class="journal"><summary><strong>${title}记录 · ${battle.frames.at(-1)!.time} 秒</strong><span>详情与伤害榜</span></summary>
-    <ol class="damage-rank">${ranking.map(item=>`<li><span>${creature(item.kind)}<b>${item.name}</b></span><strong>${item.damage} 点</strong></li>`).join('')||'<li>本场没有造成伤害</li>'}</ol>
-    <div class="log-events">${entries.join('')||'<p>本场没有战斗事件</p>'}</div></details>`
 }
 
 export function abilityDialog(member: Member) {
