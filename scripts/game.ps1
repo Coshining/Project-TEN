@@ -1,6 +1,6 @@
 ﻿param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('install')]
+    [ValidateSet('install', 'check')]
     [string]$Action
 )
 
@@ -25,6 +25,11 @@ function Invoke-Tool([string]$Command, [string[]]$Arguments) {
     }
 }
 
+function Test-Game {
+    Write-Log '检查 TypeScript 类型'
+    Invoke-Tool '.\node_modules\.bin\tsc.cmd' @('--project', 'tsconfig.json', '--pretty', 'false')
+}
+
 Push-Location -LiteralPath $root
 try {
     Write-Log "开始：$Action"
@@ -33,6 +38,7 @@ try {
             $mode = if (Test-Path -LiteralPath 'package-lock.json') { 'ci' } else { 'install' }
             Invoke-Tool 'npm.cmd' @($mode, '--include=dev', '--no-fund', '--no-audit', "--logs-dir=$logs")
         }
+        'check' { Test-Game }
     }
     Write-Log "完成：$Action"
 } catch {
