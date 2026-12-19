@@ -9,6 +9,8 @@ export type Unit = {
   maxHp: number
   shield: number
   owner: number
+  summon?: '分身' | '幼崽'
+  rage?: number
 }
 
 export type Frame = {
@@ -25,6 +27,7 @@ export type CombatEffect = {
   target: number
   damage: number
   blocked: number
+  granted?: number
   text: string
 }
 

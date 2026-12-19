@@ -56,6 +56,7 @@ export class Field {
     const rank = rankOf(source.member, '兔')
     if (!rank) return
     const copy = cloneOf(source, this.nextId++, rank)
+    copy.unit.summon = '分身'
     this.allies.push(copy)
     const { name } = source.unit
     if (copy.unit.shield) {
@@ -63,7 +64,7 @@ export class Field {
     } else {
       this.record(source, '分身', `${name}召出分身`)
     }
-    this.effect({ kind: 'summon', source: source.unit.id, target: copy.unit.id, damage: 0, blocked: 0, text: `${name}召出分身` })
+    this.effect({ kind: 'summon', source: source.unit.id, target: copy.unit.id, damage: 0, blocked: 0, granted: copy.unit.shield, text: `${name}召出分身` })
   }
 
   private protect(source: Fighter, living: Fighter[]): void {
@@ -74,7 +75,7 @@ export class Field {
     target.unit.shield += amount
     const recipient = target === source ? '自己' : target.unit.name
     this.record(source, '护盾', `${source.unit.name}为${recipient}加盾 ${amount} 点`)
-    this.effect({ kind: 'shield', source: source.unit.id, target: target.unit.id, damage: 0, blocked: 0, text: `${recipient}获得 ${amount} 点护盾` })
+    this.effect({ kind: 'shield', source: source.unit.id, target: target.unit.id, damage: 0, blocked: 0, granted: amount, text: `${recipient}获得 ${amount} 点护盾` })
   }
 
   private strike(source: Fighter): { damage: number; heavy: boolean } {
@@ -91,6 +92,7 @@ export class Field {
       const amount = combo.shield + member.level * combo.shieldPerLevel
       source.barrier = { amount, expires: time + combo.duration }
       unit.shield += amount
+      this.effect({ kind: 'shield', source: unit.id, target: unit.id, damage: 0, blocked: 0, granted: amount, text: `${unit.name}获得 ${amount} 点护盾` })
       this.record(source, '铁甲连击', `${unit.name}连击 +${bonus}，获盾 ${amount} 点`)
     } else {
       this.record(source, '连击', `${unit.name}连击，追加 ${bonus} 点伤害`)
@@ -109,6 +111,7 @@ export class Field {
     for (let index = 0; index < count; index++) {
       const strength = 1 + Math.floor((rank - index - 1) / count)
       const chick = hatch(owner, this.nextId++, strength)
+      chick.unit.summon = '幼崽'
       this.allies.push(chick)
       this.effect({ kind: 'summon', source: source.unit.id, target: chick.unit.id, damage: 0, blocked: 0, text: `${chick.unit.name}加入战斗` })
     }
@@ -122,6 +125,7 @@ export class Field {
     if (source.rage < rage.cap) {
       const gain = rage.attack + (rank - 1) * rage.extra
       source.rage++
+      source.unit.rage = source.rage
       source.attack += gain
       this.record(source, '狂暴', `${source.unit.name}狂暴，攻击 +${gain}`)
     }
