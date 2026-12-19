@@ -15,10 +15,12 @@ type Report = { stage: Stage; battle: Battle }
 
 let sequence = 0
 
-function newGame(seed: number, start: Run['start']): Game {
-  const startedAt = Date.now()
-  const id = `${startedAt}-${++sequence}-${Math.random().toString(36).slice(2)}`
-  return begin({ id, startedAt, seed, start })
+export function reserveRunId(): string {
+  return `${Date.now()}-${++sequence}-${Math.random().toString(36).slice(2)}`
+}
+
+function newGame(seed: number, start: Run['start'], id = reserveRunId()): Game {
+  return begin({ id, startedAt: Date.now(), seed, start })
 }
 
 function differentSeed(game: Game): number {
@@ -33,6 +35,7 @@ export class Session {
   game: Game
   history: Report[]
   onCommit?: (game: Game) => void
+  duelRunId?: string
 
   private feedback?: Feedback
   private playback?: Playback
@@ -74,12 +77,12 @@ export class Session {
     this.commit()
   }
 
-  startSeed(seed: number): void {
+  startSeed(seed: number, runId?: string): void {
     if (!Number.isInteger(seed) || seed < 1 || seed > 0xffffffff) {
       this.modal.show('无法开始挑战', ['题目种子无效，当前对局未更改。'])
       return
     }
-    this.replace(newGame(seed, '原班再试'))
+    this.replace(newGame(seed, '原班再试', runId))
     this.commit()
   }
 
@@ -121,6 +124,7 @@ export class Session {
     if (this.phase !== 'battle') return
     const game = this.game
     const stage = game.count
+    if (stage === 10 && game.id === this.duelRunId) return
     if (stage !== 3 && stage !== 6 && stage !== 10) return
     if (!this.playback) {
       const report: Report = { stage, battle: simulate(game.team, stage, game.seed) }
