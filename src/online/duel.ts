@@ -6,6 +6,7 @@ import type { Pose } from '../ui/battle/motion.js'
 import type { Actor } from '../ui/battle/sequence.js'
 import type { View } from '../ui/kit.js'
 import type { DuelResult } from './protocol.js'
+import { verdict } from './screens/labels.js'
 
 type Side = Unit['side']
 type Formation = { owners: Map<number, Member>; slots: Map<number, number>; capacity: number }
@@ -201,10 +202,10 @@ function score(view: View, result: DuelResult, frame: Frame, elapsed: number): v
   const { frames, limit } = result.battle
   const ended = frame === frames[frames.length - 1]
   const remaining = Math.max(0, limit - elapsed / 1000)
-  const clock = ended ? result.battle.result : `${remaining.toFixed(1)} 秒`
+  const clock = ended ? verdict(result) : `${remaining.toFixed(1)} 秒`
   const center = view.width / 2
   const top = view.top + 52
-  const arena = result.kind === 'arena'
+  const defending = result.role === 'defender'
   view.panel(10, top, view.width - 20, 40, '#fff5d5', 18)
   view.panel(center - 41, top + 4, 82, 32, '#ffcf42', 14)
   view.text(clock, center, top + 20, 16, '#6d341e', 74)
@@ -214,8 +215,8 @@ function score(view: View, result: DuelResult, frame: Frame, elapsed: number): v
     view.text(`${name} ${living.length}只`, left, top + 12, 13, color, 98)
     view.text(`生命 ${hp}`, left, top + 28, 12, color, 98)
   }
-  summary('enemy', arena ? '守擂方' : '对方', center - 104, '#a33824')
-  summary('ally', arena ? '攻擂方' : '我方', center + 104, '#176240')
+  summary('enemy', defending ? '我方守' : '对方守', center - 104, '#a33824')
+  summary('ally', defending ? '对方攻' : '我方攻', center + 104, '#176240')
 }
 
 export function drawDuel(view: View, result: DuelResult, elapsedMs: number, reducedMotion: boolean): void {

@@ -8,7 +8,7 @@ import { call } from '../client.js'
 import { drawDuel } from '../duel.js'
 import type { Ticket } from '../platform/backup.js'
 import type { DailyResult, DuelResult } from '../protocol.js'
-import { outcomes, roster, scoreLine, standings } from './labels.js'
+import { outcome, roster, scoreLine, standings, verdict } from './labels.js'
 
 type Result = DailyResult | DuelResult
 type Controls = {
@@ -124,14 +124,17 @@ export class Finals {
       return
     }
     const duel = 'battle' in result
-    const title = duel ? result.result : result.cleared ? '每日通关' : '未通关，不排名'
+    const title = duel ? verdict(result) : result.cleared ? '每日通关' : '未通关，不排名'
     view.text(title, center, middle - 146, 27)
-    view.text(duel ? outcomes[result.outcome] : `归属 ${result.board.date} 榜单`, center, middle - 100, 18)
-    view.text(duel ? result.battle.fact : scoreLine(result.score), center, middle - 59, 16, undefined, 288)
+    view.text(duel ? outcome(result) : `归属 ${result.board.date} 榜单`, center, middle - 100, 18)
+    view.text(duel ? `攻方：${result.battle.fact}` : scoreLine(result.score), center, middle - 59, 16, undefined, 288)
     if (duel) {
+      const defending = result.role === 'defender'
       view.button('回放', 36, middle - 12, 136, 46, () => this.play())
       view.button('双方战报', 188, middle - 12, 136, 46, () => this.modal.show('双方战报', [
-        `我方：${roster(result.team)}`, `对方：${roster(result.opponent)}`, ...reportLines(result.battle),
+        `攻方${defending ? '' : '（我）'}：${roster(result.team)}`,
+        `守方${defending ? '（我）' : ''}：${roster(result.opponent)}`,
+        '以下伤害排行与日志结论按攻方视角记录。', ...reportLines(result.battle),
       ]))
     } else {
       view.button('查看当日榜单', 36, middle - 12, 288, 46, () => {
@@ -139,7 +142,11 @@ export class Finals {
       })
     }
     const again = duel && result.outcome === 'stale' ? '挑战新擂主' : duel ? '再战' : '再试今日题'
-    view.button(again, 36, middle + 48, 288, 46, () => controls.rematch(duel ? result.challengeId : undefined))
+    if (duel && (result.role === 'defender' || result.outcome === 'captured')) {
+      view.text(result.role === 'defender' ? '我方为守方，位于战场上方' : '我方已接擂', center, middle + 71, 16)
+    } else {
+      view.button(again, 36, middle + 48, 288, 46, () => controls.rematch(duel ? result.challengeId : undefined))
+    }
     view.button('返回', 36, middle + 110, 136, 46, controls.leave, '#fff2c6')
     view.button('竞技菜单', 188, middle + 110, 136, 46, controls.menu, '#fff2c6')
   }

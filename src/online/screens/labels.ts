@@ -30,3 +30,16 @@ export const outcomes: Record<Match['outcome'], string> = {
   blind: '好友盲战', captured: '攻擂成功，已接擂', defended: '擂主守擂成功',
   draw: '平局，擂主不变', stale: '擂主已更换，本场仅作历史',
 }
+
+export function verdict(match: Match): string {
+  if (match.role !== 'defender') return `攻方 · ${match.result}`
+  const attack = match.result.replace('守方 · 攻方', '')
+  if (attack === '胜利') return '守方 · 失败'
+  if (attack === '失败') return '守方 · 胜利'
+  return attack === '平局' ? '守方 · 平局' : `守方 · 攻方${attack}`
+}
+
+export function outcome(match: Match): string {
+  if (match.role === 'defender' && match.outcome === 'captured') return '擂台已被攻方接管'
+  return outcomes[match.outcome]
+}

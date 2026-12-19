@@ -7,7 +7,7 @@ import type { Ticket } from '../platform/backup.js'
 import type { CloudProgress } from '../platform/sync.js'
 import { enterCode, share } from '../platform/wechat.js'
 import type { Challenge, ChallengeKind, DailyConfig, DuelResult, Match } from '../protocol.js'
-import { cardLines, outcomes, standings } from './labels.js'
+import { cardLines, outcome, standings, verdict } from './labels.js'
 
 type Actions = { label: string; run: () => void }[]
 type Navigation = {
@@ -196,12 +196,14 @@ export class Lobby {
           this.navigation.replay(result)
         },
       ) },
-      { label: '再战', run: () => this.lookup(row.challengeId) },
     ]
+    if (row.role !== 'defender' && row.outcome !== 'captured') {
+      actions.push({ label: '再战', run: () => this.lookup(row.challengeId) })
+    }
     if (index > 0) actions.push({ label: '上一场', run: () => this.history(rows, index - 1) })
     if (index + 1 < rows.length) actions.push({ label: '下一场', run: () => this.history(rows, index + 1) })
     this.modal.show(`对战记录 ${index + 1}/${rows.length}`, [
-      `${row.result} · ${outcomes[row.outcome]}`, new Date(row.settledAt).toLocaleString(),
+      `${verdict(row)} · ${outcome(row)}`, new Date(row.settledAt).toLocaleString(),
     ], actions)
   }
 }
