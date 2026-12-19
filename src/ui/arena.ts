@@ -1,57 +1,59 @@
 import { SkipForward, Timer } from 'lucide'
 import { playSound } from '../audio'
-import { creature } from '../art/creatures'
-import type { Battle, CombatEffect, Frame, Unit } from '../combat'
+import type { Battle, Frame } from '../combat'
 import type { Game } from '../game'
 import type { Stage } from '../game/model'
 import { icon, stageTitle } from './screens'
 import { playback } from './battle/playback'
+import { formation, mount, refresh, type Actor } from './battle/actors'
+import './battle/arena.css'
 
-function fighter(game: Game, unit: Unit, frame: Frame, effects: CombatEffect[]) {
-  const member = game.team.find(item=>item.id===unit.owner && unit.side==='ally')
-  const label = unit.side==='enemy'?unit.name:member?`${member.kind} ${member.level}级`:unit.name
-  const combat=effects.find(effect=>effect.target===unit.id)
-  const action = !unit.hp?'out':frame.attackers.includes(unit.id)?'strike':''
-  return `<div class="fighter ${action} ${combat?.kind==='heavy'?'impacted':''} ${combat?.kind==='shield'?'shielded':''}">
-    ${creature(unit.kind,member)}
-    <div class="life"><div style="width:${100*unit.hp/unit.maxHp}%"></div></div>
-    <span>${label} ${unit.shield>0?`<b>盾${unit.shield}</b>`:''}</span>
-    ${combat?`<strong class="damage-number ${combat.kind}" key="${frame.time}-${unit.id}">${combat.blocked?`盾 −${combat.blocked}`:''}${combat.damage?`−${combat.damage}`:combat.text}</strong>`:''}
-  </div>`
+function sound(frame: Frame) {
+  if (frame.effects.some(effect => effect.kind === 'shield' || effect.granted)) playSound('护盾')
+  else if (frame.attackers.length) playSound('命中')
 }
 
-export function play(root: HTMLElement, game: Game, battle: Battle, onFinish: (battle:Battle)=>void) {
-  root.innerHTML = `<section class="arena"><header class="board row"><strong>${stageTitle(game.count as Stage)}</strong>
-    <span>${icon(Timer)}<time></time></span></header>
-    <div class="battle-ground"><div class="enemy"></div><div class="events" aria-live="polite"></div><div class="allies"></div></div>
+export function play(root: HTMLElement, game: Game, battle: Battle, onFinish: (battle: Battle) => void) {
+  const foe = battle.frames[0].units.find(unit => unit.side === 'enemy')!
+  root.innerHTML = `<section class="arena">
+    <header class="battle-hud">
+      <div class="battle-title"><span>${stageTitle(game.count as Stage)}</span>
+        <h2 class="boss-name">${foe.name}</h2><span>${icon(Timer)}<time></time></span></div>
+      <div class="life boss-life"><i></i><strong class="boss-vital"></strong></div>
+    </header>
+    <div class="battle-ground"></div>
     <div class="fight-controls"><button class="plain" data-action="speed">1× 加速</button>
-    <button class="plain" data-action="skip">${icon(SkipForward)}跳过战斗</button></div></section>`
+      <button class="plain" data-action="skip">${icon(SkipForward)}跳过战斗</button></div>
+  </section>`
+  const ground = root.querySelector<HTMLElement>('.battle-ground')!
   const time = root.querySelector('time')!
-  const enemy = root.querySelector('.enemy')!
-  const allies = root.querySelector<HTMLElement>('.allies')!
-  const events = root.querySelector('.events')!
-  const messages: string[] = []
-  const audioPlayed=new Set<string>()
-  function effectSound(frame:Frame) {
-    const audible=frame.effects.find(effect=>effect.kind==='shield')??frame.effects.find(effect=>effect.kind==='heavy')??frame.effects.find(effect=>effect.kind==='attack')
-    if(audible?.kind==='shield') playSound('护盾')
-    else if(audible?.kind==='heavy'||audible?.kind==='attack') playSound('命中')
-    for(const effect of frame.effects) {
-      const key=`${effect.kind}:${effect.source}:${effect.target}:${frame.time}`
-      if(audioPlayed.has(key)) continue
-      audioPlayed.add(key)
-      if(effect.kind==='death'&&effect.text.includes('首领')) playSound('胜利')
+  const bar = root.querySelector<HTMLElement>('.boss-life i')!
+  const vitality = root.querySelector('.boss-vital')!
+  const positions = formation(ground, battle.frames)
+  const actors = new Map<number, Actor>()
+  const retired = new Set<number>()
+
+  playback(root, battle, frame => {
+    time.textContent = `${Math.max(0, Math.ceil(battle.limit - frame.time))} 秒`
+    for (const unit of frame.units) {
+      if (retired.has(unit.id)) continue
+      let actor = actors.get(unit.id)
+      if (!actor) {
+        if (!unit.hp) continue
+        actor = mount(ground, unit, game.team, positions.get(unit.id))
+        actors.set(unit.id, actor)
+      }
+      refresh(actor, unit)
+      if (unit.side === 'enemy') {
+        bar.style.transform = `scaleX(${unit.hp / unit.maxHp})`
+        vitality.textContent = `${unit.hp} / ${unit.maxHp}`
+      }
+      if (!unit.hp) {
+        retired.add(unit.id)
+        actors.delete(unit.id)
+        actor.slot.remove()
+      }
     }
-  }
-  playback(root,battle,frame=>{
-    time.textContent = `${Math.ceil(battle.limit-frame.time)} 秒`
-    const party = frame.units.filter(unit=>unit.side==='ally' && (unit.hp>0 || unit.owner===unit.id))
-    const boss = frame.units.find(unit=>unit.side==='enemy')!
-    enemy.innerHTML = `<h2 class="boss-name">${boss.name}</h2><div class="enemy-portrait">${fighter(game,boss,frame,frame.effects)}</div><strong class="boss-vital">${boss.hp} / ${boss.maxHp}</strong>`
-    allies.style.setProperty('--columns',String(party.length<=3?3:party.length<=10?5:Math.ceil(party.length/2)))
-    allies.innerHTML = party.map(unit=>fighter(game,unit,frame,frame.effects)).join('')
-    effectSound(frame)
-    messages.push(...frame.events)
-    events.innerHTML = messages.slice(-2).map(text=>`<span>${text}</span>`).join('')
-  },()=>onFinish(battle))
+    sound(frame)
+  }, () => onFinish(battle))
 }
