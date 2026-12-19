@@ -12,7 +12,6 @@ type CodeEntryOptions = {
 const keys = '0123456789ABCDEF'
 const complete = /^[0-9A-F]{8}$/
 const gold = '#ffcf42'
-const green = '#82e09b'
 
 function normalize(value: string): string {
   const compact = value.replace(/[\s-]/g, '')
@@ -39,12 +38,20 @@ export function showCodeEntry(modal: Modal, options: CodeEntryOptions): void {
   let error = options.error ?? ''
   let revision = 0
   let reading = false
+  let pending = ''
+  let finished = false
 
   function edit(next: string): void {
+    if (finished || !modal.visible) return
     revision++
     reading = false
+    pending = ''
     error = ''
     code = next
+    if (!complete.test(code)) return
+    finished = true
+    modal.close()
+    options.submit(code)
   }
 
   function append(digit: string): void {
@@ -53,7 +60,7 @@ export function showCodeEntry(modal: Modal, options: CodeEntryOptions): void {
   }
 
   async function paste(): Promise<void> {
-    if (reading) return
+    if (finished || reading || pending || !modal.visible) return
     const request = ++revision
     reading = true
     error = ''
@@ -61,7 +68,7 @@ export function showCodeEntry(modal: Modal, options: CodeEntryOptions): void {
       const value = await options.paste()
       if (request !== revision || !modal.visible) return
       const next = normalize(value)
-      if (complete.test(next)) edit(next)
+      if (complete.test(next)) pending = next
       else error = '请粘贴 8 位短码，只能用 0–9 和 A–F'
     } catch {
       if (request === revision && modal.visible) error = '粘贴失败，请重试或手动输入'
@@ -70,30 +77,21 @@ export function showCodeEntry(modal: Modal, options: CodeEntryOptions): void {
     }
   }
 
-  function confirm(): void {
-    if (reading) return
-    if (!complete.test(code)) {
-      error = code ? `还差 ${8 - code.length} 位，请补全短码` : '请先输入或粘贴 8 位短码'
-      return
-    }
-    modal.close()
-    options.submit(code)
-  }
-
   function cancel(): void {
+    if (finished || !modal.visible) return
+    finished = true
     revision++
     modal.close()
     options.back()
   }
 
   const row: ModalRow = {
-    height: 362,
+    height: 312,
     draw(view, left, top, width) {
+      if (pending) return edit(pending)
       drawSlots(view, left, top, width, code)
-      const full = complete.test(code)
-      const hint = full ? '短码已填好，确认后查询' : '输入好友发来的 8 位短码'
-      const message = reading ? '正在读取剪贴板…' : error || hint
-      const color = error ? '#ad3825' : full ? '#27663e' : '#78502c'
+      const message = reading ? '正在读取剪贴板…' : error || '填满 8 位自动查询'
+      const color = error ? '#ad3825' : '#27663e'
       view.text(message, left + width / 2, top + 55, 15, color, width - 4)
 
       const keyWidth = (width - 24) / 4
@@ -105,13 +103,10 @@ export function showCodeEntry(modal: Modal, options: CodeEntryOptions): void {
         view.button(digit, horizontal, vertical, keyWidth, 44, () => append(digit), fill)
       }
 
-      const narrow = keyWidth + 36
-      const wide = width - narrow - 8
-      const right = left + narrow + 8
-      view.button('退格', left, top + 267, narrow, 44, () => edit(code.slice(0, -1)), '#ffbc99')
-      view.button('一键粘贴', right, top + 267, wide, 44, () => void paste(), gold)
-      view.button('取消返回', left, top + 317, narrow, 44, cancel, '#ffedc4')
-      view.button('确认查询', right, top + 317, wide, 44, confirm, green)
+      const footer = top + 267
+      view.button('返回', left, footer, 80, 44, cancel, '#ffedc4')
+      view.button('退格', left + 88, footer, 80, 44, () => edit(code.slice(0, -1)), '#ffbc99')
+      view.button('一键粘贴', left + 176, footer, width - 176, 44, () => void paste(), gold)
     },
   }
   modal.showRows('输入挑战短码', [row])
