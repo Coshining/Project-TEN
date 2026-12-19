@@ -12,7 +12,7 @@ function Write-Log([string]$Message) {
 }
 
 function Invoke-Tool([string]$Command, [string[]]$Arguments, [string]$ErrorPattern) {
-    $tool = Get-Command $Command -CommandType Application -ErrorAction Stop
+    $tool = Get-Command $Command -CommandType Application -ErrorAction Stop | Select-Object -First 1
     $ErrorActionPreference = 'Continue'
     $reportedError = $false
     & $tool.Source @Arguments 2>&1 | ForEach-Object {
