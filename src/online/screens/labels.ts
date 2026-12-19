@@ -14,9 +14,12 @@ export function cardLines(card: Challenge): string[] {
   return lines
 }
 
+export function remainingLife({ hp, maxHp }: Score): number {
+  return maxHp > 0 ? Math.min(100, Math.max(0, 100 * hp / maxHp)) : 0
+}
+
 export function scoreLine(score: Score): string {
-  const ratio = score.maxHp ? (100 * score.hp / score.maxHp).toFixed(2) : '0'
-  return `${score.seconds} 秒 · 剩余生命 ${ratio}%`
+  return `${score.seconds} 秒 · 剩余生命 ${remainingLife(score).toFixed(2)}%`
 }
 
 export function standings(board: DailyBoard): string[] {
