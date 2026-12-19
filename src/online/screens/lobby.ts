@@ -1,4 +1,5 @@
 import { version, type Game } from '../../game/rules.js'
+import { track } from '../../ops/index.js'
 import { reserveRunId, type Session } from '../../session/index.js'
 import type { Modal } from '../../ui/modal.js'
 import { call, enabled } from '../client.js'
@@ -125,6 +126,7 @@ export class Lobby {
         label: '分享给好友', run: () => {
           try {
             share(card)
+            track('分享发起', game.id, card.kind)
           } catch {
             this.modal.show('无法分享卡片', [`请转告好友短码：${card.code}`])
           }

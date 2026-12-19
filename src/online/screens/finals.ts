@@ -1,5 +1,6 @@
 import type { AudioBus } from '../../audio/index.js'
 import { settle, type Game } from '../../game/rules.js'
+import { track } from '../../ops/index.js'
 import { reportLines } from '../../ui/battle/index.js'
 import type { View } from '../../ui/kit.js'
 import type { Modal } from '../../ui/modal.js'
@@ -52,6 +53,12 @@ export class Finals {
     this.error = ''
     void submit(game, ticket).then(result => {
       this.result = result
+      if (ticket.kind === 'daily') {
+        track('每日确认', game.id, ticket.kind)
+      } else {
+        track('挑战完成', game.id, ticket.kind)
+        track('结算', game.id, ticket.kind)
+      }
       if ('battle' in result && fresh) {
         this.announce = true
         this.play()

@@ -58,7 +58,7 @@ export function report(action: string, runId: string, mode: string, version: str
     const log = ledger ??= load(day)
     const existing = log.runs.find(run => run.id === runId)
     const run: RunLog = existing ?? {
-      id: runId, source: mode === 'blind' || mode === 'arena' ? '好友' : source, marks: [],
+      id: runId, source: action !== '分享发起' && (mode === 'blind' || mode === 'arena') ? '好友' : source, marks: [],
     }
     const mark = `${version}:${mode}:${position}:${action}`
     if (run.marks.includes(mark)) return

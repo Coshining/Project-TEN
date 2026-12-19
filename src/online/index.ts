@@ -1,5 +1,6 @@
 import type { AudioBus } from '../audio/index.js'
 import type { Game } from '../game/rules.js'
+import { track, trackGame } from '../ops/index.js'
 import type { Session } from '../session/index.js'
 import type { View } from '../ui/kit.js'
 import type { Modal } from '../ui/modal.js'
@@ -57,6 +58,7 @@ export class Online {
     }
     if (this.entry) {
       this.fresh = true
+      trackGame(game, this.entry.ticket.kind)
       return
     }
     if (enabled) void this.sync.push(game)
@@ -114,6 +116,9 @@ export class Online {
     this.currentId = runId
     const seed = ticket.kind === 'daily' ? ticket.config.seed : ticket.seed
     this.session.startSeed(seed, runId)
+    if (this.session.game.id === runId) {
+      track(ticket.kind === 'daily' ? '每日进入' : '挑战进入', runId, ticket.kind)
+    }
   }
 
   private leave(): void {
