@@ -129,6 +129,7 @@ export class Session {
       })
     }
     this.playback.draw(view, timeMs, reducedMotion)
+    if (timeMs < this.lockedUntil) view.block()
   }
 
   private finish(report: Report): void {
