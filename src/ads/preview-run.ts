@@ -1,0 +1,82 @@
+import { emptyCollection } from '../collection/catalog.js'
+import type { PartyEntry, RewardState, VideoClaim, VideoKind, VideoTicket } from '../collection/protocol.js'
+import { acknowledge, cleared, emptyLedger, finalGame, grantReward, queueVideo, startParty } from '../collection/state.js'
+import { simulate } from '../combat/index.js'
+import { allocate, begin, type Game, settle } from '../game/rules.js'
+
+function example(): Game {
+  let game = begin({ id: 'preview-T01', seed: 1, start: '原班再试', startedAt: 0 })
+  for (const target of [0, 1, 1, 0, 1, 0, 6, 4, 4, 6]) {
+    game = allocate(game, game.count, target)
+    const stage = game.count
+    if (stage !== 3 && stage !== 6 && stage !== 10) continue
+    const battle = simulate(game.team, stage, game.seed)
+    game = settle(game, `${battle.result} · ${battle.fact}`)
+  }
+  return game
+}
+
+export class PreviewRun {
+  private pending: VideoClaim[] = []
+  private state: RewardState
+
+  constructor(private readonly game: Game, readonly sample: boolean, private readonly base: RewardState) {
+    this.state = base
+  }
+
+  reset(): void {
+    this.pending = []
+    this.state = this.base
+  }
+
+  get materials(): number {
+    return this.state.collection.materials
+  }
+
+  get initialMaterials(): number {
+    return this.base.collection.materials
+  }
+
+  status(kind: VideoKind): 'available' | 'pending' | 'claimed' {
+    if (this.state.ledger[kind]) return 'claimed'
+    return this.pending.some(claim => claim.kind === kind) ? 'pending' : 'available'
+  }
+
+  watch(kind: VideoKind, ended: boolean): void {
+    if (this.status(kind) !== 'available') return
+    const ticket: VideoTicket = {
+      kind, runId: this.game.id, adUnitId: 'preview-only', receipt: `preview-only:${kind}`, expiresAt: Infinity,
+    }
+    this.pending = queueVideo(this.pending, this.game, ticket, ended)
+  }
+
+  redeem(kind: VideoKind): PartyEntry | 'double' | undefined {
+    const claim = this.pending.find(item => item.kind === kind)
+    if (!claim) return
+    const grant = grantReward(this.state, this.game, claim, claim)
+    if (!grant?.response.granted) return
+    const party = kind === 'party' ? startParty(grant.ledger, this.game) : undefined
+    if (kind === 'party' && !party) return
+    this.state = { collection: grant.collection, ledger: party?.ledger ?? grant.ledger }
+    this.pending = acknowledge(this.pending, claim, grant.response)
+    return party?.entry ?? 'double'
+  }
+}
+
+const runs = new Map<string, PreviewRun>()
+
+export function previewRun(input: Game): PreviewRun | undefined {
+  const result = input.phase === 'result' && !input.tutorial ? finalGame(input, input.id) : undefined
+  const won = result && !result.tutorial && cleared(result) ? result : undefined
+  const key = won ? `won:${won.id}` : `sample:${input.id}`
+  const existing = runs.get(key)
+  if (existing) return existing
+  const game = won ?? example()
+  if (!won && !cleared(game)) return
+  const empty = { collection: emptyCollection(), ledger: emptyLedger(game.id) }
+  const base = grantReward(empty, game, { action: 'reward', kind: 'base', runId: game.id })
+  if (!base?.response.granted) return
+  const run = new PreviewRun(game, !won, base)
+  runs.set(key, run)
+  return run
+}
