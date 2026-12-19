@@ -7,7 +7,7 @@ import type { Modal } from '../ui/modal.js'
 import { enabled } from './client.js'
 import { preserve, readEntry, type Entry, type Ticket } from './platform/backup.js'
 import { CloudProgress } from './platform/sync.js'
-import { invitations } from './platform/wechat.js'
+import { invitations, onBackground } from './platform/wechat.js'
 import type { DuelResult } from './protocol.js'
 import { Finals } from './screens/finals.js'
 import { Lobby } from './screens/lobby.js'
@@ -39,6 +39,7 @@ export class Online {
       this.modal.show('无法读取竞技备份', ['请检查本地存储，确认对局来源后再继续。'])
     }
     const ticket = this.entry?.ticket
+    if (enabled) onBackground(() => this.flush())
     invitations(key => this.lobby.lookup(key), ticket && ticket.kind !== 'daily' ? ticket.id : undefined)
   }
 
@@ -61,7 +62,20 @@ export class Online {
       trackGame(game, this.entry.ticket.kind)
       return
     }
-    if (enabled) void this.sync.push(game)
+    const latest = game.events[game.events.length - 1]
+    if (enabled && latest && 'stage' in latest) void this.sync.push(game)
+  }
+
+  readonly save = (game: Game): Promise<void> => {
+    if (!enabled) return Promise.reject(new Error('云服务未启用，无法确认存档。'))
+    if (game.id === this.entry?.runId) return Promise.reject(new Error('竞技局不能保存为普通冒险。'))
+    return this.sync.push(game)
+  }
+
+  private flush(): void {
+    if (!enabled || this.entry) return
+    const { game } = this.session
+    if (game.events.length) void this.sync.push(game)
   }
 
   draw(view: View, timeMs: number, reducedMotion: boolean): boolean {
@@ -112,6 +126,7 @@ export class Online {
     const original = this.entry?.original ?? this.session.game
     const entry = { runId, ticket, original }
     preserve(entry)
+    this.flush()
     this.reset(entry)
     this.currentId = runId
     const seed = ticket.kind === 'daily' ? ticket.config.seed : ticket.seed

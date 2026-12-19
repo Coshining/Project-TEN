@@ -6,11 +6,16 @@ type Input = { confirm: boolean; content?: string }
 declare const wx: {
   getLaunchOptionsSync?(): Launch
   onShow?(handler: (launch: Launch) => void): void
+  onHide?(handler: () => void): void
   shareAppMessage?(card: { title: string; query: string }): void
   showModal?(options: {
     title: string; editable: true; placeholderText: string
     success: (input: Input) => void; fail: () => void
   }): void
+}
+
+export function onBackground(flush: () => void): void {
+  if (typeof wx !== 'undefined') wx.onHide?.(flush)
 }
 
 export function invitations(open: (key: string) => void, current?: string): void {
