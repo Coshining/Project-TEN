@@ -2,7 +2,7 @@ import { creature } from '../../art/creatures'
 import type { Frame, Unit } from '../../combat'
 import type { Member } from '../../game/model'
 
-type Position = { column: number; row: number }
+type Position = { column: number; row: number; backline: boolean }
 
 export function formation(ground: HTMLElement, frames: Frame[]) {
   const seats = new Map<number, number>()
@@ -20,17 +20,20 @@ export function formation(ground: HTMLElement, frames: Frame[]) {
       seats.set(unit.id, seat)
     }
   }
-  const size = seatsInUse.length
+  const initial = frames[0].units.filter(unit => unit.side === 'ally')
+  const size = Math.max(1, seatsInUse.length)
   const columns = Math.min(5, size)
   const rows = Math.ceil(size / columns)
   ground.style.setProperty('--columns', String(columns))
   ground.style.setProperty('--rows', String(rows))
   ground.classList.toggle('dense', rows >= 3)
+  ground.classList.toggle('ranks', rows > 1)
   const positions = new Map<number, Position>()
   for (const [id, seat] of seats) {
     const row = Math.floor(seat / columns)
-    const width = Math.min(columns, size - row * columns)
-    positions.set(id, { column: seat % columns - (width - 1) / 2, row: rows - row - 1 })
+    const capacity = initial.length === 1 && id === initial[0].id ? 1 : size
+    const width = Math.min(columns, capacity - row * columns)
+    positions.set(id, { column: seat % columns - (width - 1) / 2, row: rows - row - 1, backline: row > 0 })
   }
   return positions
 }
@@ -42,6 +45,7 @@ export function mount(ground: HTMLElement, unit: Unit, team: Member[], position?
   slot.className = `fighter ${position ? 'ally' : 'enemy'}`
   slot.dataset.id = String(unit.id)
   if (position) {
+    slot.classList.toggle('backline', position.backline)
     slot.style.setProperty('--column', String(position.column))
     slot.style.setProperty('--row', String(position.row))
   }

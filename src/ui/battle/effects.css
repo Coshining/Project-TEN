@@ -5,6 +5,26 @@
   opacity: 0;
   z-index: 6;
 }
+.arena .hit-value {
+  display: flex;
+  gap: 4px;
+  top: -1.55em;
+  left: 50%;
+  translate: -50% 0;
+  font: 900 clamp(16px, 4vw, 21px)/1 system-ui, sans-serif;
+  color: #bd2411;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px #fff9e2;
+  text-shadow: 0 2px #77422b;
+}
+.arena .enemy .hit-value {
+  top: 14%;
+  left: 96%;
+  font-size: clamp(23px, 6.8vw, 34px);
+  -webkit-text-stroke-width: 4px;
+}
+.arena .hit-value b { color: #075fc5 }
+.arena .ally.backline .hit-value { top: 4% }
 .arena .rush-trail {
   top: 50%;
   left: 50%;

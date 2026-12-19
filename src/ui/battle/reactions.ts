@@ -1,4 +1,4 @@
-import type { Frame } from '../../combat'
+import type { CombatEffect, Frame } from '../../combat'
 import type { Actor } from './actors'
 import { center, Motion, shift } from './motion'
 
@@ -21,8 +21,7 @@ function burst(motion: Motion, actor: Actor, name: 'ice' | 'smoke' | 'shell', st
   }
 }
 
-function guard(motion: Motion, actor: Actor, frame: Frame, impact: number) {
-  const effects = frame.effects.filter(effect => effect.target === actor.unit.id)
+function guard(motion: Motion, actor: Actor, effects: CombatEffect[], impact: number) {
   const granted = effects.some(effect => effect.granted || (effect.kind === 'shield' && !effect.blocked))
   const blocked = effects.some(effect => effect.blocked)
   if (granted) {
@@ -86,11 +85,39 @@ function fall(motion: Motion, actor: Actor, impact: number) {
   motion.retire(actor.slot, start, duration)
 }
 
-export function reactions(motion: Motion, frame: Frame, actors: Map<number, Actor>, impact: number) {
+function loss(motion: Motion, actor: Actor, effects: CombatEffect[], at: number) {
+  const damage = effects.reduce((total, effect) => total + effect.damage, 0)
+  const blocked = effects.reduce((total, effect) => total + effect.blocked, 0)
+  if (!damage && !blocked) return
+  const digits = motion.layer(actor.slot, 'hit-value')
+  if (blocked) {
+    const shield = document.createElement('b')
+    shield.textContent = `−${blocked}`
+    digits.append(shield)
+  }
+  if (damage) digits.append(`−${damage}`)
+  if (motion.reduced) {
+    digits.style.opacity = '1'
+    return
+  }
+  motion.run(digits, [
+    { opacity: 0, transform: 'scale(.62)' },
+    { opacity: 1, transform: 'scale(1.12)', offset: .16 },
+    { opacity: 1, transform: 'scale(1)', offset: .73 },
+    { opacity: 0, transform: 'translateY(-7px)' },
+  ], at, actor.unit.side === 'enemy' ? 245 : 165)
+}
+
+type Contacts = { incoming: number; outgoing: number }
+
+export function reactions(motion: Motion, frame: Frame, actors: Map<number, Actor>, contacts: Contacts) {
+  const impact = contacts.incoming
   for (const actor of actors.values()) {
+    const effects = frame.effects.filter(effect => effect.target === actor.unit.id)
+    loss(motion, actor, effects, actor.unit.side === 'enemy' ? contacts.outgoing : impact)
     if (!motion.reduced) {
-      guard(motion, actor, frame, impact)
-      const summon = frame.effects.find(effect => effect.kind === 'summon' && effect.target === actor.unit.id)
+      guard(motion, actor, effects, impact)
+      const summon = effects.find(effect => effect.kind === 'summon')
       const source = summon && actors.get(summon.source)
       if (source) spawn(motion, actor, source, impact)
       if ((actor.unit.rage ?? 0) > actor.previousRage) {

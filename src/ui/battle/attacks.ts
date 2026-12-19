@@ -31,7 +31,8 @@ function rush(motion: Motion, actor: Actor, movement: Rush) {
   const [ready, contact, returnPose] = poses[kind]
   const lift = kind === '怪' ? 30 : kind === '兔' && !short ? 22 : 6
   const length = Math.hypot(left, top)
-  const reach = short ? Math.min(1, actor.slot.offsetWidth * .41 / Math.max(1, length)) : 1
+  const stride = actor.slot.classList.contains('backline') ? .23 : .45
+  const reach = short ? Math.min(1, actor.slot.offsetWidth * stride / Math.max(1, length)) : 1
   const across = left * reach
   const up = top * reach
   const landing = shift(across, up)
@@ -82,11 +83,14 @@ function impact(motion: Motion, target: Actor, source: Actor, angle: number, at:
 function slam(motion: Motion, boss: Actor, front: Actor, start: number) {
   const from = center(boss.slot)
   const to = center(front.slot)
-  const angle = Math.atan2(to.left - from.left, to.top - from.top)
-  const gap = boss.slot.offsetWidth * .39 + front.slot.offsetWidth * .36
+  const ranked = boss.slot.parentElement!.classList.contains('ranks')
+  const angle = Math.atan2(to.left - from.left, to.top - from.top) * (ranked ? .46 : 1)
+  const scale = ranked ? .79 : 1
+  const gap = boss.slot.offsetWidth * .39 * scale + front.slot.offsetWidth * .36
   const left = to.left - from.left - Math.sin(angle) * gap
   const top = to.top - from.top - Math.cos(angle) * gap
   const duration = 190
+  if (ranked) motion.run(boss.body, [{ scale: 1 }, { scale }, { scale: 1 }], start, duration)
   rush(motion, boss, { left, top, start, duration })
   const at = start + duration / 2
   impact(motion, front, boss, angle + Math.PI, at, false)
@@ -104,7 +108,7 @@ export function attacks(motion: Motion, frame: Frame, actors: Map<number, Actor>
   const front = hit && actors.get(hit.target)
   const allies = [...actors.values()].filter(actor => actor !== boss && !frame.effects.some(effect =>
     effect.kind === 'summon' && effect.target === actor.unit.id))
-  if (motion.reduced) return 0
+  if (motion.reduced) return { incoming: 0, outgoing: 0 }
   const short = allies.length >= 7
   const attackers = allies.filter(actor => frame.attackers.includes(actor.unit.id))
     .sort((left, right) => left.slot.offsetLeft - right.slot.offsetLeft)
@@ -126,6 +130,6 @@ export function attacks(motion: Motion, frame: Frame, actors: Map<number, Actor>
     rush(motion, actor, { left, top, start, duration, short })
     impact(motion, boss, actor, angle, start + duration / 2, heavy)
   }
-  if (!front) return 0
-  return slam(motion, boss, front, attackers.length ? 238 : 28)
+  const incoming = front ? slam(motion, boss, front, attackers.length ? 238 : 28) : 0
+  return { incoming, outgoing: duration / 2 }
 }
