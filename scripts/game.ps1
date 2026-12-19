@@ -51,7 +51,11 @@ try {
         'build' { Build-Game }
         'open' {
             Build-Game
-            Invoke-Tool 'D:\Software\微信web开发者工具\cli.bat' @('open', '--project', $dist)
+            try {
+                Invoke-Tool 'D:\Software\微信web开发者工具\cli.bat' @('open', '--project', $dist) -ErrorPattern '\[error\]'
+            } catch {
+                throw "微信 CLI 打开失败：$($_.Exception.Message)。构建已完成，请在微信开发者工具中手动导入目录：$dist"
+            }
         }
     }
     Write-Log "完成：$Action"

@@ -11,13 +11,20 @@ function Write-Log([string]$Message) {
     Write-Host $line
 }
 
-function Invoke-Tool([string]$Command, [string[]]$Arguments) {
+function Invoke-Tool([string]$Command, [string[]]$Arguments, [string]$ErrorPattern) {
     $tool = Get-Command $Command -CommandType Application -ErrorAction Stop
     $ErrorActionPreference = 'Continue'
-    & $tool.Source @Arguments 2>&1 | ForEach-Object { Write-Log $_.ToString() }
+    $reportedError = $false
+    & $tool.Source @Arguments 2>&1 | ForEach-Object {
+        $line = if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { [string]$_ }
+        if ([string]::IsNullOrWhiteSpace($line) -or $line -eq 'System.Management.Automation.RemoteException') { return }
+        if ($ErrorPattern -and $line -match $ErrorPattern) { $reportedError = $true }
+        Write-Log $line
+    }
     if ($LASTEXITCODE -ne 0) {
         throw "$Command 退出码：$LASTEXITCODE"
     }
+    if ($reportedError) { throw "$Command 输出了错误信息，详见 $logFile" }
 }
 
 function Invoke-TypeCheck([string]$Config) {
