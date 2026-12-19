@@ -1,8 +1,8 @@
 # 《十只小怪兽》微信小游戏交付指南
 
-**已实证**：客户端和云函数 `ten` 均已构建通过；微信开发者工具模拟器中，点击开箱后进入龟的招募界面。
+**已实证**：客户端和云函数构建通过；微信开发者工具模拟器中，点击开箱后进入龟的招募界面。2026-12-19 在已初始化的模拟器中直接调用上海测试环境的 `ten-dev`，`daily` 返回成功、当日日期、规则版本 `0.3.0` 和有效种子。
 
-**未实证**：真实云环境部署与联调、真实广告、物理手机运行及完整通关。云函数构建成功不等于已部署。
+**验证边界**：本次未验证其余云端操作、真实广告、物理手机运行及完整通关。原 `ten` 函数保留，最后一次调用在启动阶段报 `443`，不能仅凭 `Active` 判定可用。
 
 ## 一、本地导入
 
@@ -23,12 +23,16 @@
 | `WX_ENV` | 指定该小游戏关联的云环境；留空时不启用云调用 |
 | `WX_AD_UNIT` | 指定激励视频广告位；留空时不启用真实视频 |
 
-## 二、部署云函数 `ten`
+要在本机持久化配置，首次同时设置 `WX_APPID` 和 `WX_ENV` 后运行 `.\scripts\game.ps1 build -SaveLocalCloud`。此命令只新建、不覆盖 `config/wechat.local.json`，该文件已被 Git 忽略，勿提交。测试时将文件内 `WX_FUNCTION` 设为 `ten-dev`，未指定时默认 `ten`。广告位不持久化。
+
+只有在当前会话未设置 `WX_APPID` 和 `WX_ENV` 时，构建才会读取本机文件。若任一变量已设置，就使用会话配置并选择 `ten`。测试时在无这两个变量的新会话运行 `.\scripts\game.ps1 build`，再在开发者工具重新编译 `dist/`。如需离线构建，同时移开本机配置并清空两个变量。
+
+## 二、部署测试云函数 `ten-dev`
 
 1. 在微信云开发中关联目标小游戏，分开配置体验和生产环境。选择与客户端 `WX_ENV` 一致的环境。
-2. 创建数据库集合 `ten`，禁止客户端直接读写，仅由云函数访问。建立**非唯一复合索引**：`value.board` 升序、`value.order` 升序，按此顺序支持榜单查询和个人名次计数。另建顶层字段 `purgeAt` 的升序索引，供过期清理查询使用。
-3. 在仓库根目录依次执行 `.\scripts\cloud.ps1 check` 和 `.\scripts\cloud.ps1 build`。云端打包不代替类型检查；日志见 `logs/cloud-check.log`、`logs/cloud-build.log`。
-4. 将 `dist-cloud/ten/` 的内容部署为名为 `ten` 的云函数，确保包根目录有 `index.js` 和 `package.json`。使用支持 ES 模块的 Node.js 运行时（构建目标 Node.js 18），入口 `index.main`，云端安装 `wx-server-sdk`。构建脚本不负责上传。
+2. 上海测试环境已启用 PGDoc，文档集合 `ten` 已配置 `ADMINONLY`，禁止客户端直接读写。已核验非唯一升序索引 `board_order`（依次为 `value.board`、`value.order`）和 `purge_at`（`purgeAt`）。两个函数共用集合，切换函数名不会隔离数据。不要重复创建或迁移。
+3. 在仓库根目录依次执行 `.\scripts\cloud.ps1 check` 和 `.\scripts\cloud.ps1 dev`，日志见 `logs/cloud-check.log`、`logs/cloud-dev.log`。测试包保留 ESM 语法，不在包根声明 `type`，由 Node.js 20.19 自动识别模块。脚本只构建，不上传。
+4. 核对目标环境后，将 `dist-cloud/ten-dev/` 的内容部署为 `ten-dev` 事件函数（SCF、`Nodejs20.19`、`index.main`、云端安装 `wx-server-sdk`）。包根必须有 `index.js` 和 `package.json`。不要用 `dist-cloud/ten/` 或 `ten.zip` 替代测试包。部署后先确认状态与依赖安装，再实调 `daily`；首次缺失文档按 `null` 处理，允许创建限流记录和每日配置。
 5. 用小游戏真实微信身份调用。函数使用当前云环境和微信上下文中的 `OPENID`，不接受客户端自报身份。先确认普通局 `save`、`load`，再核对 `daily`、`ranking` 与 `profile`；云端未确认时，不把本地成绩当成已上榜或已发奖。
 
 ## 三、榜单与回放期限
