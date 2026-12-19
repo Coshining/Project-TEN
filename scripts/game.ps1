@@ -1,7 +1,8 @@
 ﻿param(
     [Parameter(Mandatory, Position = 0)]
     [ValidateSet('install', 'check', 'build', 'open')]
-    [string]$Action
+    [string]$Action,
+    [switch]$SaveLocalCloud
 )
 
 $ErrorActionPreference = 'Stop'
@@ -12,14 +13,31 @@ function Test-Game {
     Invoke-TypeCheck 'tsconfig.json'
 }
 
-function Get-ProjectConfig {
-    $project = Get-Content -LiteralPath 'config/project.config.json' -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($env:WX_APPID) {
-        if ($env:WX_APPID -cnotmatch '^wx[0-9a-f]{16}$') {
-            throw 'WX_APPID 格式错误，应为 wx 加 16 位小写十六进制字符。'
-        }
-        $project.appid = $env:WX_APPID
+function Get-CloudConfig {
+    $path = Join-Path $root 'config/wechat.local.json'
+    $settings = [PSCustomObject]@{ WX_APPID = [string]$env:WX_APPID; WX_ENV = [string]$env:WX_ENV }
+    if (-not $settings.WX_APPID -and -not $settings.WX_ENV -and (Test-Path -LiteralPath $path)) {
+        try {
+            $local = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
+        } catch { throw '无法读取 config/wechat.local.json。' }
+        $settings.WX_APPID = [string]$local.WX_APPID
+        $settings.WX_ENV = [string]$local.WX_ENV
+        if (-not $settings.WX_APPID -or -not $settings.WX_ENV) { throw '本地云配置缺少 WX_APPID 或 WX_ENV。' }
     }
+    if ($settings.WX_APPID -and $settings.WX_APPID -cnotmatch '^wx[0-9a-f]{16}$') {
+        throw 'WX_APPID 格式错误，应为 wx 加 16 位小写十六进制字符。'
+    }
+    if ($settings.WX_ENV -and $settings.WX_ENV -cnotmatch '^[a-z0-9][a-z0-9-]+$') { throw 'WX_ENV 格式错误。' }
+    if ($SaveLocalCloud) {
+        if (-not $settings.WX_APPID -or -not $settings.WX_ENV) { throw '保存时必须同时提供 WX_APPID 和 WX_ENV。' }
+        $settings | ConvertTo-Json | Out-File -LiteralPath $path -Encoding UTF8 -NoClobber
+    }
+    return $settings
+}
+
+function Get-ProjectConfig([string]$AppId) {
+    $project = Get-Content -LiteralPath 'config/project.config.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($AppId) { $project.appid = $AppId }
     return ($project | ConvertTo-Json -Depth 10)
 }
 
@@ -27,10 +45,11 @@ function Build-Game {
     if (-not (Test-Path -LiteralPath 'src/main.ts' -PathType Leaf)) {
         throw '缺少小游戏入口 src/main.ts，无法构建。'
     }
-    $project = Get-ProjectConfig
+    $cloud = Get-CloudConfig
+    $project = Get-ProjectConfig $cloud.WX_APPID
     Test-Game
     Write-Log '打包微信小游戏'
-    $envId = ConvertTo-Json -InputObject ([string]$env:WX_ENV) -Compress
+    $envId = ConvertTo-Json -InputObject $cloud.WX_ENV -Compress
     $adUnit = ConvertTo-Json -InputObject ([string]$env:WX_AD_UNIT) -Compress
     $constants = "logs/wx-$PID.ts"
     try {
