@@ -33,7 +33,7 @@ export type RewardRequest = {
   runId: string
   kind: 'base' | 'double' | 'party'
   receipt?: string
-  isEnded?: boolean
+  isEnded?: true
 }
 export type RewardResponse = { runId: string; granted: boolean; materials: number }
 export type { ProfileRequest, ProfileResponse, DecorateRequest, VideoTicket } from '../collection/protocol.js'
