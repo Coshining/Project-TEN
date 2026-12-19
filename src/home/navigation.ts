@@ -1,3 +1,4 @@
+import { adPreview, showAdPreview } from '../ads/preview.js'
 import type { PartyEntry } from '../collection/protocol.js'
 import { enabled } from '../online/client.js'
 import type { Online } from '../online/index.js'
@@ -10,11 +11,12 @@ import type { Modal } from '../ui/modal.js'
 import type { Village } from '../village/index.js'
 import type { HomeActions, HomeState } from './screen.js'
 
-type Destination = 'home' | 'game' | 'party'
+type Destination = 'home' | 'game' | 'party' | 'homeParty'
 type Adventure = Pick<HomeState, 'primary' | 'secondary' | 'progress'>
 
 export class Navigation {
   private destination: Destination = 'home'
+  private previewRequest = 0
   readonly actions: HomeActions
 
   constructor(
@@ -44,11 +46,12 @@ export class Navigation {
   }
 
   get home(): boolean {
-    return this.destination === 'home' && !this.village.visible && !this.online.replaying
+    const atHome = this.destination === 'home' || (this.destination === 'homeParty' && !this.party.phase)
+    return atHome && !this.village.visible && !this.online.replaying
   }
 
   get showingParty(): boolean {
-    return this.destination === 'party' && Boolean(this.party.phase)
+    return (this.destination === 'party' || this.destination === 'homeParty') && Boolean(this.party.phase)
   }
 
   get state(): HomeState {
@@ -56,6 +59,7 @@ export class Navigation {
   }
 
   readonly goHome = (): void => {
+    this.previewRequest++
     this.modal.close()
     this.village.close()
     this.session.pause()
@@ -72,7 +76,37 @@ export class Navigation {
     }
   }
 
+  private canPreview(): boolean {
+    if (!adPreview) return false
+    if (this.online.competitive || this.online.replaying) {
+      this.modal.show('暂时无法试玩', ['请先退出竞技或回放，返回普通冒险后再试。'])
+      return false
+    }
+    if (this.party.phase) {
+      this.modal.show('已有狂欢进度', ['请先在首页继续或退出当前狂欢，再开始新的试玩。'])
+      return false
+    }
+    return this.home || (!this.village.visible && this.session.phase === 'result' && !this.session.game.tutorial)
+  }
+
+  readonly previewAds = (): void => {
+    if (!this.canPreview()) return
+    const request = ++this.previewRequest
+    const { game } = this.session
+    const fromHome = this.home
+    showAdPreview(this.modal, game, entry => {
+      if (request !== this.previewRequest || game !== this.session.game || fromHome !== this.home) return
+      if (!this.canPreview()) return
+      this.previewRequest++
+      this.modal.close()
+      this.session.pause()
+      this.party.start(entry)
+      this.destination = fromHome ? 'homeParty' : 'party'
+    })
+  }
+
   private enterGame(): void {
+    this.previewRequest++
     this.village.close()
     this.party.pause()
     this.destination = 'game'
@@ -99,7 +133,7 @@ export class Navigation {
 
   private play(): void {
     if (this.party.phase && !this.online.competitive) {
-      this.destination = 'party'
+      this.destination = adPreview ? 'homeParty' : 'party'
       return
     }
     this.enterGame()
@@ -134,13 +168,24 @@ export class Navigation {
   }
 
   private menu(): void {
-    if (enabled || this.online.competitive) return this.online.menu()
+    if (enabled || this.online.competitive) {
+      if (!adPreview) return this.online.menu()
+      const competitive = this.online.competitive
+      const hint = competitive ? '竞技进度已保留。请先返回原局，再进行广告试玩。' : '联网菜单可查看云存档和对战选项。'
+      this.modal.show('更多', [hint], [
+        { label: competitive ? '竞技菜单' : '联网菜单', run: () => this.online.menu() },
+        { label: '玩法说明', run: this.actions.help },
+        ...(competitive ? [] : [{ label: '广告测试', run: this.previewAds }]),
+      ])
+      return
+    }
     this.modal.show('普通冒险', [
       `本地进度：${this.session.game.count} / 10`,
       '当前使用本地存档，未启用云存档与联网对战。',
     ], [
       { label: '本局战绩', run: this.actions.history },
       { label: '玩法说明', run: this.actions.help },
+      ...(adPreview ? [{ label: '广告测试', run: this.previewAds }] : []),
     ])
   }
 }
