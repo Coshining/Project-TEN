@@ -44,8 +44,10 @@ function pulse(age: number, duration: number): number {
 const styles = {
   鸡: { leap: 16, lean: 0.2 }, 兔: { leap: 25, lean: 0.12 }, 蜂: { leap: 10, lean: 0.29 },
   猪: { leap: 3, lean: 0.14 }, 龟: { leap: 2, lean: 0.06 }, 狼: { leap: 9, lean: 0.24 },
+  刺猬: { leap: 6, lean: 0.32 }, 猫: { leap: 21, lean: 0.18 },
+  狐狸: { leap: 13, lean: 0.26 }, 水牛: { leap: 1, lean: 0.1 },
   怪: { leap: -4, lean: 0.12 },
-}
+} satisfies Record<Actor['unit']['kind'], { leap: number; lean: number }>
 
 function dash(pose: Pose, actor: Actor, target: Spot, army: boolean): void {
   const { leap, lean } = styles[actor.unit.kind]
