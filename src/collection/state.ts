@@ -1,19 +1,19 @@
 import { reports, restoreGame } from '../game/replay.js'
 import type { Game } from '../game/rules.js'
 import { discover, economy, emptyDiscoveries } from './catalog.js'
-import type { Grant, PartyEntry, RewardRequest, RewardResponse, RewardState, RunLedger, VideoClaim } from './protocol.js'
+import type { Grant, PartyEntry, RewardRequest, RewardResponse, RewardState, RunLedger, VideoClaim, VideoTicket } from './protocol.js'
 
 export function emptyLedger(runId: string): RunLedger {
   return { runId, base: false, double: false, party: false, partyStarted: false }
 }
 
-function finalGame(input: Game, runId: string): Game | undefined {
+export function finalGame(input: Game, runId: string): Game | undefined {
   const game = restoreGame(input)
   if (game?.phase === 'result' && game.count === 10 && game.id === runId) return game
   return undefined
 }
 
-function cleared(game: Game): boolean {
+export function cleared(game: Game): boolean {
   return reports(game).some(report => report.stage === 10 && report.battle.result === '胜利')
 }
 
@@ -25,12 +25,15 @@ export function videoClaim(request: RewardRequest): VideoClaim | undefined {
   const { action, runId, kind, receipt } = request
   if (action !== 'reward' || (kind !== 'double' && kind !== 'party')) return
   if (typeof receipt !== 'string' || !receipt.trim() || receipt.length > 1024) return
-  return { action, runId, kind, receipt }
+  if (request.isEnded !== true) return
+  return { action, runId, kind, receipt, isEnded: true }
 }
 
-export function queueVideo(pending: VideoClaim[], input: Game, request: RewardRequest, ended: boolean): VideoClaim[] {
-  const claim = videoClaim(request)
-  if (ended !== true || !claim || pending.some(item => sameReward(item, claim))) return pending
+export function queueVideo(pending: VideoClaim[], input: Game, ticket: VideoTicket, ended: boolean): VideoClaim[] {
+  if (ended !== true || !ticket.adUnitId || !ticket.receipt) return pending
+  const { runId, kind, receipt } = ticket
+  const claim: VideoClaim = { action: 'reward', runId, kind, receipt, isEnded: true }
+  if (pending.some(item => sameReward(item, claim))) return pending
   const game = finalGame(input, claim.runId)
   if (!game || game.tutorial || (claim.kind === 'party' && !cleared(game))) return pending
   return [...pending, claim]

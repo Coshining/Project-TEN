@@ -37,5 +37,17 @@ export type RunLedger = {
 
 export type RewardState = { collection: Collection; ledger: RunLedger }
 export type Grant = RewardState & { response: RewardResponse; discoveries: Discoveries }
-export type VideoClaim = RewardRequest & { kind: VideoKind; receipt: string }
+export type VideoTicket = { runId: string; kind: VideoKind; receipt: string; adUnitId: string; expiresAt: number }
+export type VideoClaim = RewardRequest & { kind: VideoKind; receipt: string; isEnded: true }
 export type PartyEntry = { runId: string; team: Member[]; extra: 5 }
+
+export type ProfileRequest = { action: 'profile'; runId?: string; prepare?: VideoKind; enterParty?: boolean }
+export type DecorateRequest = { action: 'decorate'; change: VillageAction }
+export type ProfileResponse = {
+  collection: Collection
+  ledger: RunLedger | null
+  videoEnabled: boolean
+  ticket?: VideoTicket
+  partyEntry?: PartyEntry
+}
+export type CollectionRequest = RewardRequest | ProfileRequest | DecorateRequest
