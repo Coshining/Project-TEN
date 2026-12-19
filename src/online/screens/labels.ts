@@ -1,3 +1,4 @@
+import { duelRuleText } from '../../combat/duel.js'
 import type { Member } from '../../game/model.js'
 import type { Challenge, DailyBoard, Match, Score } from '../protocol.js'
 
@@ -9,6 +10,7 @@ export function cardLines(card: Challenge): string[] {
   const lines = [`挑战短码：${card.code}`]
   if (card.kind === 'blind') lines.push('同样的十只动物。双方完成分配后才揭晓对手阵容。')
   else lines.push(`擂主代表：${card.star.form ?? card.star.kind} · 守擂 ${card.defenses} 次`, roster(card.team))
+  lines.push(duelRuleText)
   return lines
 }
 
