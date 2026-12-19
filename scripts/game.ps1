@@ -30,10 +30,21 @@ function Build-Game {
     $project = Get-ProjectConfig
     Test-Game
     Write-Log '打包微信小游戏'
-    Invoke-Tool '.\node_modules\.bin\esbuild.cmd' @(
-        'src/main.ts', '--bundle', '--format=iife', '--platform=neutral',
-        '--target=es2020', '--outfile=dist/game.js', '--legal-comments=none'
-    )
+    $envId = ConvertTo-Json -InputObject ([string]$env:WX_ENV) -Compress
+    $adUnit = ConvertTo-Json -InputObject ([string]$env:WX_AD_UNIT) -Compress
+    $constants = "logs/wx-$PID.ts"
+    try {
+        Set-Content -LiteralPath $constants -Encoding UTF8 -Value @(
+            "export const __WX_ENV__ = $envId;"
+            "export const __WX_AD_UNIT__ = $adUnit;"
+        )
+        Invoke-Tool '.\node_modules\.bin\esbuild.cmd' @(
+            'src/main.ts', '--bundle', '--format=iife', '--platform=neutral',
+            '--target=es2020', '--outfile=dist/game.js', '--legal-comments=none', "--inject:$constants"
+        )
+    } finally {
+        if (Test-Path -LiteralPath $constants) { Remove-Item -LiteralPath $constants }
+    }
     Copy-Item -LiteralPath 'config/game.json' -Destination $dist -Force
     [IO.File]::WriteAllText((Join-Path $dist 'project.config.json'), $project, [Text.UTF8Encoding]::new($false))
     Write-Log "小游戏导入目录：$dist"
