@@ -1,4 +1,5 @@
 import type { Battle } from '../combat/types.js'
+import type { Collection, RunLedger, VillageAction } from '../collection/protocol.js'
 import type { Member } from '../game/model.js'
 import type { Game } from '../game/rules.js'
 
@@ -29,6 +30,9 @@ export type CloudSave = { game: Game; revision: number; savedAt: number }
 
 export type RewardRequest = { action: 'reward'; runId: string; kind: 'base' | 'double' | 'party'; receipt?: string }
 export type RewardResponse = { runId: string; granted: boolean; materials: number }
+export type PrepareVideoRequest = { action: 'prepareVideo'; runId: string; kind: 'double' | 'party' }
+export type PrepareVideoResponse = { runId: string; kind: PrepareVideoRequest['kind']; receipt: string; expiresAt: number }
+export type ProfileResponse = { collection: Collection; ledger: RunLedger | null }
 
 type Operations = {
   daily: [object, DailyConfig]
@@ -44,6 +48,9 @@ type Operations = {
   save: [{ game: Game; revision: number }, CloudSave]
   load: [{ runId?: string }, CloudSave | null]
   reward: [RewardRequest, RewardResponse]
+  profile: [{ runId?: string }, ProfileResponse]
+  decorate: [{ change: VillageAction }, ProfileResponse]
+  prepareVideo: [PrepareVideoRequest, PrepareVideoResponse]
 }
 
 export type Action = keyof Operations
