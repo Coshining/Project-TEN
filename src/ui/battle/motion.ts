@@ -34,6 +34,18 @@ export class Motion {
     return layer
   }
 
+  retire(slot: HTMLElement, start: number, duration: number) {
+    if (this.reduced) return slot.remove()
+    this.temporary.push(slot)
+    const flight = this.run(slot, [
+      { transform: 'none', opacity: 1 },
+      { transform: 'translateY(5%) scale(1.12,.76)', opacity: 1, offset: .15 },
+      { transform: 'translate(16%,-48%) scale(.76) rotate(26deg)', opacity: .84, offset: .52 },
+      { transform: 'translate(44%,-95%) scale(.15) rotate(82deg)', opacity: 0 },
+    ], start, duration, 'forwards')
+    if (flight) flight.onfinish = () => slot.remove()
+  }
+
   clear() {
     for (const animation of this.animations) animation.cancel()
     for (const layer of this.temporary) layer.remove()

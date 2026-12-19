@@ -54,7 +54,7 @@ export function mount(ground: HTMLElement, unit: Unit, team: Member[], position?
       <div class="condition">${summon ? `<em>${summon}</em>` : ''}<strong></strong></div>` : ''}`
   ground.append(slot)
   return {
-    slot, summon, unit,
+    slot, summon, unit, previousRage: 0,
     dash: slot.querySelector<HTMLElement>('.dash')!,
     body: slot.querySelector<HTMLElement>('.body')!,
     dome: slot.querySelector<HTMLElement>('.dome')!,
@@ -68,6 +68,7 @@ export function mount(ground: HTMLElement, unit: Unit, team: Member[], position?
 export type Actor = ReturnType<typeof mount>
 
 export function refresh(actor: Actor, unit: Unit) {
+  actor.previousRage = actor.unit.rage ?? 0
   actor.unit = unit
   const shield = unit.shield ? `盾${unit.shield}` : ''
   const rage = unit.rage ? `狂暴${unit.rage}` : ''
@@ -75,7 +76,7 @@ export function refresh(actor: Actor, unit: Unit) {
   actor.slot.classList.toggle('enraged', !!unit.rage)
   actor.slot.classList.toggle('guarded', !!unit.shield)
   if (actor.bar) actor.bar.style.transform = `scaleX(${unit.hp / unit.maxHp})`
-  if (actor.hp) actor.hp.textContent = String(unit.hp)
-  if (actor.shield) actor.shield.textContent = shield
-  if (actor.rage) actor.rage.textContent = rage
+  if (actor.hp && actor.hp.textContent !== String(unit.hp)) actor.hp.textContent = String(unit.hp)
+  if (actor.shield && actor.shield.textContent !== shield) actor.shield.textContent = shield
+  if (actor.rage && actor.rage.textContent !== rage) actor.rage.textContent = rage
 }

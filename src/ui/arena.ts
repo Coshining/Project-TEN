@@ -8,6 +8,7 @@ import { playback } from './battle/playback'
 import { formation, mount, refresh, type Actor } from './battle/actors'
 import { attacks } from './battle/attacks'
 import { Motion } from './battle/motion'
+import { reactions } from './battle/reactions'
 import './battle/arena.css'
 import './battle/effects.css'
 
@@ -55,12 +56,12 @@ export function play(root: HTMLElement, game: Game, battle: Battle, onFinish: (b
         vitality.textContent = `${unit.hp} / ${unit.maxHp}`
       }
     }
-    attacks(motion, frame, actors, actors.get(foe.id)!)
+    const impact = attacks(motion, frame, actors, actors.get(foe.id)!)
+    reactions(motion, frame, actors, impact)
     for (const [id, actor] of actors) {
       if (actor.unit.hp) continue
       retired.add(id)
       actors.delete(id)
-      actor.slot.remove()
     }
     sound(frame)
   }, () => {
