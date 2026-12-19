@@ -157,5 +157,5 @@ export function abilityDialog(member: Member) {
 
 export function popup(title: string, body: string) {
   return `<dialog class="board"><button class="circle" aria-label="关闭" data-action="close">${icon(X)}</button>
-    <h2>${title}</h2><p>${body}</p><button class="primary" data-action="close">知道了</button></dialog>`
+    <h2>${title}</h2><div class="dialog-body">${body}</div><button class="primary" data-action="close">知道了</button></dialog>`
 }

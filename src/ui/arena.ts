@@ -5,6 +5,7 @@ import type { Battle, CombatEffect, Frame, Unit } from '../combat'
 import type { Game } from '../game'
 import type { Stage } from '../game/model'
 import { icon, stageTitle } from './screens'
+import { playback } from './battle/playback'
 
 function fighter(game: Game, unit: Unit, frame: Frame, effects: CombatEffect[]) {
   const member = game.team.find(item=>item.id===unit.owner && unit.side==='ally')
@@ -30,10 +31,6 @@ export function play(root: HTMLElement, game: Game, battle: Battle, onFinish: (b
   const allies = root.querySelector<HTMLElement>('.allies')!
   const events = root.querySelector('.events')!
   const messages: string[] = []
-  let deadline=0
-  let pending = 0
-  let index = 0
-  let speed=1
   const audioPlayed=new Set<string>()
   function effectSound(frame:Frame) {
     const audible=frame.effects.find(effect=>effect.kind==='shield')??frame.effects.find(effect=>effect.kind==='heavy')??frame.effects.find(effect=>effect.kind==='attack')
@@ -46,8 +43,7 @@ export function play(root: HTMLElement, game: Game, battle: Battle, onFinish: (b
       if(effect.kind==='death'&&effect.text.includes('首领')) playSound('胜利')
     }
   }
-  function tick() {
-    const frame = battle.frames[index]
+  playback(root,battle,frame=>{
     time.textContent = `${Math.ceil(battle.limit-frame.time)} 秒`
     const party = frame.units.filter(unit=>unit.side==='ally' && (unit.hp>0 || unit.owner===unit.id))
     const boss = frame.units.find(unit=>unit.side==='enemy')!
@@ -57,31 +53,5 @@ export function play(root: HTMLElement, game: Game, battle: Battle, onFinish: (b
     effectSound(frame)
     messages.push(...frame.events)
     events.innerHTML = messages.slice(-2).map(text=>`<span>${text}</span>`).join('')
-    const next = battle.frames[++index]
-    if (next) {
-      const delay=(next.time-frame.time)*1000/speed
-      deadline=performance.now()+delay
-      pending = window.setTimeout(tick,delay)
-    }
-    else {
-      events.textContent = battle.result
-      pending = window.setTimeout(()=>onFinish(battle),800)
-    }
-  }
-  tick()
-  root.querySelector<HTMLButtonElement>('[data-action="skip"]')!.onclick = () => {
-    clearTimeout(pending)
-    onFinish(battle)
-  }
-  const speedButton=root.querySelector<HTMLButtonElement>('[data-action="speed"]')!
-  speedButton.onclick=()=>{
-    const nextSpeed=speed===1?2:speed===2?3:1
-    const simulationRemaining=Math.max(0,deadline-performance.now())*speed
-    clearTimeout(pending)
-    speed=nextSpeed
-    speedButton.textContent=`${speed}× 加速`
-    const remaining=simulationRemaining/speed
-    deadline=performance.now()+remaining
-    pending=window.setTimeout(tick,remaining)
-  }
+  },()=>onFinish(battle))
 }

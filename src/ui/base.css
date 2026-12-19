@@ -29,7 +29,8 @@ h2 {font:clamp(23px,6vw,32px) var(--display);-webkit-text-stroke:.5px}
 dialog {color:inherit;width:min(88vw,350px)}
 dialog.board {padding:28px 22px;text-align:left}
 dialog::backdrop {background:#23344075}
-dialog p {margin:28px 0;line-height:1.75}
+dialog h2 {padding-right:36px}
+.dialog-body {margin:24px 0;line-height:1.65}
 dialog .primary {width:100%}
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after {animation:none!important;transition:none!important}

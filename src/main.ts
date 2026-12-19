@@ -61,11 +61,16 @@ function allocate(target: number) {
   transition = window.setTimeout(render,feedback.duration)
 }
 
-function explain(title: string, text: string) {
-  root.insertAdjacentHTML('beforeend',popup(title,text))
+function showDialog(html: string) {
+  root.querySelector('dialog')?.remove()
+  root.insertAdjacentHTML('beforeend',html)
   const dialog = root.querySelector('dialog')!
   dialog.onclose = ()=>dialog.remove()
   dialog.showModal()
+}
+
+function explain(title: string, text: string) {
+  showDialog(popup(title,text))
 }
 
 root.addEventListener('click', event=>{
@@ -84,7 +89,7 @@ root.addEventListener('click', event=>{
   }
   if (!root.contains(button)) return
   const {action,target} = button.dataset
-  if (action==='close') root.querySelector('dialog')?.close()
+  if (action==='close') button.closest('dialog')?.close()
   else if (action==='next') render()
   else if (button.dataset.report==='toggle') {
     const panel=root.querySelector<HTMLElement>('.trial-report')
@@ -96,12 +101,10 @@ root.addEventListener('click', event=>{
   else if (action==='help') explain('怎么玩？','开箱后第一只自动入队。点队员，把新动物融合给它；点「加入队伍」，就多一名伙伴。<br><br>第 3、6 只后自动试炼，输赢都能继续。分配完第 10 只，挑战最终首领！')
   else if (button.dataset.inspect) {
     const member=game.team.find(item=>item.id===Number(button.dataset.inspect))
-    if (member) root.insertAdjacentHTML('beforeend',abilityDialog(member))
-    root.querySelector('dialog')!.showModal()
+    if (member) showDialog(abilityDialog(member))
   }
   else if (button.dataset.enemy) {
-    root.insertAdjacentHTML('beforeend',enemyDialog(game.seed,Number(button.dataset.enemy) as Stage))
-    root.querySelector('dialog')!.showModal()
+    showDialog(enemyDialog(game.seed,Number(button.dataset.enemy) as Stage))
   }
   else if (transition) return
   else if (action==='open') {playMusic();allocate(0)}
