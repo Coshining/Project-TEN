@@ -1,5 +1,5 @@
 import type { AudioBus } from '../../audio/index.js'
-import type { Game } from '../../game/rules.js'
+import { settle, type Game } from '../../game/rules.js'
 import { reportLines } from '../../ui/battle/index.js'
 import type { View } from '../../ui/kit.js'
 import type { Modal } from '../../ui/modal.js'
@@ -24,7 +24,8 @@ async function submit(game: Game, ticket: Ticket): Promise<Result> {
     }
     return result
   }
-  const result = await call<'submitDuel'>({ action: 'submitDuel', game })
+  const completed = settle(game, '十只分配完成，等待云端对战')
+  const result = await call<'submitDuel'>({ action: 'submitDuel', game: completed })
   if (result.runId !== game.id || result.challengeId !== ticket.id || result.kind !== ticket.kind ||
     (ticket.kind === 'arena' && result.revision !== ticket.revision)) {
     throw new Error('返回的对战记录与本局不一致。')

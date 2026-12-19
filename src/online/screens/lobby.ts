@@ -1,0 +1,195 @@
+import { version, type Game } from '../../game/rules.js'
+import { reserveRunId, type Session } from '../../session/index.js'
+import type { Modal } from '../../ui/modal.js'
+import { call, enabled } from '../client.js'
+import type { Ticket } from '../platform/backup.js'
+import type { CloudProgress } from '../platform/sync.js'
+import { enterCode, share } from '../platform/wechat.js'
+import type { Challenge, ChallengeKind, DailyConfig, DuelResult, Match } from '../protocol.js'
+import { cardLines, outcomes, standings } from './labels.js'
+
+type Actions = { label: string; run: () => void }[]
+type Navigation = {
+  start: (runId: string, ticket: Ticket) => void
+  leave: () => void
+  replay: (result: DuelResult) => void
+  restore: (game: Game) => void
+}
+
+function compatible(config: Challenge | DailyConfig): void {
+  if (config.version !== version) throw new Error('规则版本不兼容，请更新游戏。')
+  if (!Number.isInteger(config.seed) || config.seed < 1 || config.seed > 0xffffffff) {
+    throw new Error('云端题目无效，未更改当前对局。')
+  }
+}
+
+export class Lobby {
+  private generation = 0
+
+  constructor(
+    private readonly session: Session,
+    private readonly modal: Modal,
+    private readonly sync: CloudProgress,
+    private readonly navigation: Navigation,
+  ) {}
+
+  cancel(): void {
+    this.generation++
+  }
+
+  private request<Value>(work: () => Promise<Value>, accept: (value: Value) => void): void {
+    const token = ++this.generation
+    const game = this.session.game
+    const current = () => token === this.generation && game === this.session.game && this.modal.visible
+    this.modal.show('同资源竞技', ['正在连接云端，关闭可取消等待。'])
+    void work().then(value => {
+      if (current()) accept(value)
+    }).catch(error => {
+      if (!current()) return
+      this.modal.show('暂时无法完成', [error instanceof Error ? error.message : '请检查网络后重试。'], [
+        { label: '重试', run: () => this.request(work, accept) },
+        { label: '普通新局', run: () => this.newRun() },
+      ])
+    })
+  }
+
+  private newRun(): void {
+    this.modal.show('普通新局', ['重新开始将替换当前进度。'], [
+      { label: '换十只', run: () => this.session.restart(false) },
+    ])
+  }
+
+  show(ticket?: Ticket): void {
+    this.cancel()
+    const actions: Actions = []
+    if (ticket) actions.push({ label: '返回原局', run: this.navigation.leave })
+    if (!enabled) {
+      actions.push({ label: '普通新局', run: () => this.newRun() })
+      this.modal.show('云服务未启用', ['无法确认挑战或成绩。可继续普通冒险。'], actions)
+      return
+    }
+    const lines = ticket
+      ? ticket.kind === 'daily' ? [ticket.config.date, ticket.config.rule] : cardLines(ticket)
+      : ['同一组十只动物，不同的分配选择。']
+    const game = this.session.game
+    actions.push(
+      { label: '每日十只', run: () => this.daily() },
+      { label: '输入短码', run: () => this.request(enterCode, key => key ? this.lookup(key) : this.show(ticket)) },
+      { label: '对战记录', run: () => this.request(() => call<'history'>({ action: 'history' }), rows => this.history(rows, 0)) },
+    )
+    if (!ticket) {
+      if (game.phase === 'result') {
+        actions.unshift(
+          { label: '发起盲战', run: () => this.create('blind', game) },
+          { label: '开设擂台', run: () => this.create('arena', game) },
+        )
+      } else lines.push('普通冒险结算后可发起盲战或开设擂台。')
+      if (this.sync.warning) lines.push(`进度尚未同步：${this.sync.warning}`)
+      actions.push({ label: '云存档', run: () => this.cloud(game) })
+    }
+    this.modal.show('同资源竞技', lines, actions)
+  }
+
+  private cloud(game: Game): void {
+    this.modal.show('普通冒险云存档', [`当前进度：${game.count} / 10`], [
+      { label: '上传本局', run: () => this.request(() => this.sync.push(game), () => {
+        this.modal.show('上传成功', ['云端已确认当前进度。'])
+      }) },
+      { label: '查看云端', run: () => this.request(() => this.sync.latest(), saved => {
+        const progress = saved.game
+        this.modal.show('恢复云存档', [
+          `云端进度：${progress.count} / 10`, `保存时间：${new Date(saved.savedAt).toLocaleString()}`,
+          '恢复会替换当前普通冒险。',
+        ], [{ label: '确认恢复', run: () => this.navigation.restore(progress) }])
+      }) },
+    ])
+  }
+
+  private create(kind: ChallengeKind, game: Game): void {
+    this.request(async () => {
+      await this.sync.push(game)
+      return call<'create'>({ action: 'create', kind, game })
+    }, card => {
+      compatible(card)
+      this.modal.show(kind === 'blind' ? '盲战邀请' : '公开擂台', cardLines(card), [{
+        label: '分享给好友', run: () => {
+          try {
+            share(card)
+          } catch {
+            this.modal.show('无法分享卡片', [`请转告好友短码：${card.code}`])
+          }
+        },
+      }])
+    })
+  }
+
+  daily(): void {
+    this.request(() => call<'daily'>({ action: 'daily' }), config => {
+      compatible(config)
+      this.modal.show('每日十只', [config.date, config.rule, '北京时间零点换题，成绩归属开局日。'], [
+        { label: '参加今日题', run: () => this.offer({ kind: 'daily', config }) },
+        { label: '今日榜单', run: () => this.request(
+          () => call<'ranking'>({ action: 'ranking', date: config.date }),
+          board => this.modal.show(`${board.date} 榜单`, standings(board)),
+        ) },
+      ])
+    })
+  }
+
+  lookup(key: string): void {
+    if (!enabled) return this.show()
+    this.request(() => call<'lookup'>({ action: 'lookup', key }), card => {
+      compatible(card)
+      this.offer(card)
+    })
+  }
+
+  private offer(ticket: Ticket): void {
+    const title = ticket.kind === 'daily' ? '每日十只' : ticket.kind === 'blind' ? '好友盲战' : '公开守擂'
+    const lines = ticket.kind === 'daily' ? [ticket.config.date] : cardLines(ticket)
+    lines.push('将保留普通冒险。进入后会替换当前竞技进度。')
+    this.modal.show(title, lines, [
+      { label: '继续当前局', run: () => this.modal.close() },
+      { label: '进入挑战', run: () => this.bind(ticket) },
+    ])
+  }
+
+  private bind(ticket: Ticket): void {
+    const runId = reserveRunId()
+    this.request(async (): Promise<Ticket> => {
+      if (ticket.kind === 'daily') {
+        const config = await call<'enroll'>({ action: 'enroll', runId, date: ticket.config.date })
+        compatible(config)
+        if (config.date !== ticket.config.date || config.seed !== ticket.config.seed || config.rule !== ticket.config.rule) {
+          throw new Error('题目已更新，请重新获取。')
+        }
+        return { kind: 'daily', config }
+      }
+      const revision = ticket.kind === 'arena' ? ticket.revision : undefined
+      const card = await call<'start'>({ action: 'start', runId, key: ticket.id, revision })
+      compatible(card)
+      if (card.id !== ticket.id || card.seed !== ticket.seed || card.kind !== ticket.kind ||
+        (card.kind === 'arena' && card.revision !== revision)) throw new Error('挑战已更新，请重新进入。')
+      return card
+    }, bound => this.navigation.start(runId, bound))
+  }
+
+  private history(rows: Match[], index: number): void {
+    const row = rows[index]
+    if (!row) return this.modal.show('对战记录', ['尚无已确认的对战。'])
+    const actions: Actions = [
+      { label: '查看回放', run: () => this.request(
+        () => call<'replay'>({ action: 'replay', runId: row.runId }), result => {
+          if (result.runId !== row.runId) throw new Error('回放不属于所选对局。')
+          this.navigation.replay(result)
+        },
+      ) },
+      { label: '再战', run: () => this.lookup(row.challengeId) },
+    ]
+    if (index > 0) actions.push({ label: '上一场', run: () => this.history(rows, index - 1) })
+    if (index + 1 < rows.length) actions.push({ label: '下一场', run: () => this.history(rows, index + 1) })
+    this.modal.show(`对战记录 ${index + 1}/${rows.length}`, [
+      `${row.result} · ${outcomes[row.outcome]}`, new Date(row.settledAt).toLocaleString(),
+    ], actions)
+  }
+}
