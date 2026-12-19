@@ -1,6 +1,6 @@
 import { duelRuleText } from '../../combat/duel.js'
 import type { Member } from '../../game/model.js'
-import type { Challenge, DailyBoard, Match, Score } from '../protocol.js'
+import type { Challenge, Match, Score } from '../protocol.js'
 
 export function roster(team: Member[]): string {
   return team.map(member => `${member.form ?? member.kind} ${member.level}级`).join('、')
@@ -20,15 +20,6 @@ export function remainingLife({ hp, maxHp }: Score): number {
 
 export function scoreLine(score: Score): string {
   return `${score.seconds} 秒 · 剩余生命 ${remainingLife(score).toFixed(2)}%`
-}
-
-export function standings(board: DailyBoard): string[] {
-  const { leaders, best } = board
-  return [
-    best ? `我的最佳：第 ${best.rank} 名 · ${scoreLine(best)}` : '尚无个人通关记录',
-    ...leaders.map(row => `第 ${row.rank} 名${row.mine ? '（我）' : ''} · ${scoreLine(row)}`),
-    ...(!leaders.length ? ['尚无人通关'] : []),
-  ]
 }
 
 export const outcomes: Record<Match['outcome'], string> = {

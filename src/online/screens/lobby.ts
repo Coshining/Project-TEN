@@ -7,7 +7,8 @@ import type { Ticket } from '../platform/backup.js'
 import type { CloudProgress } from '../platform/sync.js'
 import { enterCode, share } from '../platform/wechat.js'
 import type { Challenge, ChallengeKind, DailyConfig, DuelResult, Match } from '../protocol.js'
-import { cardLines, outcome, standings, verdict } from './labels.js'
+import { cardLines, outcome, verdict } from './labels.js'
+import { showStandings } from './standings.js'
 
 type Actions = { label: string; run: () => void }[]
 type Navigation = {
@@ -142,7 +143,7 @@ export class Lobby {
         { label: '参加今日题', run: () => this.offer({ kind: 'daily', config }) },
         { label: '今日榜单', run: () => this.request(
           () => call<'ranking'>({ action: 'ranking', date: config.date }),
-          board => this.modal.show(`${board.date} 榜单`, standings(board)),
+          board => showStandings(this.modal, board),
         ) },
       ])
     })

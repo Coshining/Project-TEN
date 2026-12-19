@@ -8,7 +8,8 @@ import { call } from '../client.js'
 import { drawDuel } from '../duel.js'
 import type { Ticket } from '../platform/backup.js'
 import type { DailyResult, DuelResult } from '../protocol.js'
-import { outcome, roster, scoreLine, standings, verdict } from './labels.js'
+import { outcome, roster, scoreLine, verdict } from './labels.js'
+import { showStandings } from './standings.js'
 
 type Result = DailyResult | DuelResult
 type Controls = {
@@ -137,9 +138,7 @@ export class Finals {
         '以下伤害排行与日志结论按攻方视角记录。', ...reportLines(result.battle),
       ]))
     } else {
-      view.button('查看当日榜单', 36, middle - 12, 288, 46, () => {
-        this.modal.show(`${result.board.date} 榜单`, standings(result.board))
-      })
+      view.button('查看当日榜单', 36, middle - 12, 288, 46, () => showStandings(this.modal, result.board))
     }
     const again = duel && result.outcome === 'stale' ? '挑战新擂主' : duel ? '再战' : '再试今日题'
     if (duel && (result.role === 'defender' || result.outcome === 'captured')) {
