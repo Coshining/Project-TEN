@@ -1,6 +1,7 @@
 import { Ads } from './ads/index.js'
 import { drawMeadow } from './art/index.js'
 import { AudioBus } from './audio/index.js'
+import { enabled as cloudEnabled } from './online/client.js'
 import { Online } from './online/index.js'
 import { trackGame } from './ops/index.js'
 import { Party } from './party/index.js'
@@ -36,12 +37,17 @@ if (session.phase === 'box' && !online.competitive) trackGame(session.game, sess
 function drawMenu(): void {
   const { game, history } = session
   const top = view.bottom - 50
+  if (!cloudEnabled) {
+    const width = 162
+    village.button(view, (view.width - width) / 2, top, width)
+    return
+  }
   const won = history[history.length - 1]?.battle.result === '胜利'
   const offer = game.phase === 'result' && village.ready(game) && !game.tutorial
     && ads.draw(view, game, won, 202, top, 146)
   const width = offer ? 89 : 162
   village.button(view, 12, top, width)
-  view.button(offer ? '联网' : '联网菜单', offer ? 107 : 186, top, width, () => online.menu(), '#ffe6ad')
+  view.button(offer ? '联网' : '联网菜单', offer ? 107 : 186, top, width, 44, () => online.menu(), '#ffe6ad')
 }
 
 function assign(target: number): void {
