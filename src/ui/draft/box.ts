@@ -13,7 +13,7 @@ const cast: [Species, number, number, number][] = [
   ['龟', -123, 58, 86], ['猪', 122, 60, 90],
 ]
 
-function title(ctx: CanvasRenderingContext2D): void {
+export function drawLogo(ctx: CanvasRenderingContext2D): void {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.lineJoin = 'round'
@@ -41,7 +41,7 @@ function title(ctx: CanvasRenderingContext2D): void {
   paint(gold, 1.5, 0)
 }
 
-function glint(ctx: CanvasRenderingContext2D, centerX: number, centerY: number, radius: number): void {
+export function glint(ctx: CanvasRenderingContext2D, centerX: number, centerY: number, radius: number): void {
   ctx.save()
   ctx.translate(centerX, centerY)
   ctx.beginPath()
@@ -77,7 +77,7 @@ function showcase(ctx: CanvasRenderingContext2D, time: number): void {
   glint(ctx, -78, 105, 8 - pulse)
 }
 
-function instructions(modal: Modal): void {
+export function instructions(modal: Modal): void {
   modal.show('玩法说明', [
     '开箱后，第一只自动加入队伍。',
     '接下来的九只，每只选一次：',
@@ -102,7 +102,7 @@ export function drawBoxScreen(view: View, modal: Modal, time: number, open: () =
   ctx.save()
   ctx.translate(center, start + gap + 44 * scale)
   ctx.scale(scale, scale)
-  title(ctx)
+  drawLogo(ctx)
   ctx.restore()
   ctx.save()
   ctx.translate(center, middle)
