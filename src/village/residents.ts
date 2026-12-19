@@ -54,7 +54,7 @@ export function drawResidents(view: View, area: Clearing, collection: Collection
   const visitors = choose ? [...forms, ...species].filter(name => !display.includes(name)) : []
   const height = bottom - top
   const space = choose ? 53 : 7
-  const size = Math.min(98, height * 0.48 - space)
+  const size = Math.min(98, height * 0.5 - space - 24)
   const flight = time ? Math.sin(time / 2850) : -0.5
   frame(view.ctx, pen => {
     const hover = top + height * 0.54 + Math.sin(time / 470) * 5

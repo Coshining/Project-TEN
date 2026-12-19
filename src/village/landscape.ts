@@ -86,8 +86,8 @@ function daisies(pen: Brush): void {
 }
 
 function trail(pen: Brush): void {
-  pen.shape('#e4b56c', 0, [115,-3], [112,45,256,43,105,109], [232,109], [314,33,160,29,151,-3])
-  pen.shape('#ffe1a0', 0, [118,-3], [120,47,257,42,112,109], [225,109], [305,35,155,27,148,-3])
+  pen.shape('#e4b56c', 0, [115,-3], [112,45,256,43,120,105], [199,119,232,103], [314,33,160,29,151,-3])
+  pen.shape('#ffe1a0', 0, [118,-3], [120,47,257,42,126,104], [197,116,227,102], [305,35,155,27,148,-3])
   for (const [left, top, size] of [[134,11,11], [149,18,8], [178,26,13], [200,37,8], [209,48,13], [199,61,17]]) {
     pen.oval('#d7995c', left, top + 1.5, size, 3.5)
     pen.oval('#fff0c1', left, top, size, 3.5)
@@ -113,20 +113,23 @@ export function drawLandscape(view: View, clearing: Clearing, decoration: Decora
   const size = 108 * scale
   frame(view.ctx, pen => {
     pen.layer(0, threshold, 1, ground => {
-      ground.shape('#8cd65e', 0, [0,0], [46,-47,186,-23], [295,-44,360,-15], [360,104], [0,104])
+      ground.shape('#8cd65e', 0, [0,0], [46,-47,186,-23], [295,-44,360,-15], [360,82], [180,108,0,85])
       ground.shape(ground.wash(0, 105, '#b9eb6b', '#e4f78c', '#a8e265'), 0,
-        [0,9], [76,-16,179,0], [307,-22,360,0], [360,105], [0,105])
+        [0,9], [76,-16,179,0], [307,-22,360,0], [360,95], [321,105,250,101], [109,113,0,96])
       trail(ground)
-    }, (bottom - threshold) / 104)
+    }, (bottom - threshold) / 112)
     pen.layer(28, threshold - 8, scale, orchard)
     pen.layer(338, threshold - 17, scale * 0.87, orchard)
-    pen.layer(180, threshold - 76 * scale, 1, bunting, scale)
+    const hook = 131 + 28 * scale
+    pen.layer(hook, threshold - 76 * scale, (326 - hook) / 142, bunting, scale)
     pen.layer(-16, threshold + 6, 1, fence, scale, -0.07)
     pen.layer(219, threshold - 9, 1.24, fence, scale, 0.07)
     pen.layer(131 - 15 * scale, threshold, scale, cottage)
     pen.layer(31, threshold + 7, scale, daisies)
     pen.layer(182, threshold + 6, scale * 0.75, daisies)
     pen.layer(334, threshold + 13, scale, daisies)
+    pen.layer(6, top + height * 0.86, 0.86, daisies)
+    pen.layer(351, top + height * 0.83, 0.84, daisies)
     if (decoration) {
       drawDecoration(view, decoration, 264, threshold + 14 - size * 0.46, size, time)
     } else {
