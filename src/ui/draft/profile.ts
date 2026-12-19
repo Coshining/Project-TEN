@@ -2,7 +2,7 @@ import { cloneOf, comboRatio, hatch, hatchRanks, recruit, rulesV1, skillPower } 
 import type { Fighter } from '../../combat/types.js'
 import { fuse, innateNames, preview, traitNames } from '../../game/growth.js'
 import type { Member, Species } from '../../game/model.js'
-import type { Modal } from '../modal.js'
+import type { Modal, ModalRow } from '../modal.js'
 
 const { turtle, combo, rage, clone, growth, claw, pursuit } = rulesV1
 
@@ -73,11 +73,91 @@ function formEffect(member: Member): string {
   }
 }
 
-function stat(label: string, before: number, after: number, unit = ''): string {
-  const difference = after - before
-  const suffix = unit === '%' ? '个百分点' : unit
-  const change = difference ? `+${difference}${suffix}` : '不变'
-  return `${label}　${before}${unit} → ${after}${unit}　${change}`
+const green = '#21703e'
+const muted = '#81786e'
+type Stat = [label: string, before: number, after: number, unit?: string]
+type SkillInfo = { name: string; detail?: string }
+
+function summary(material: Species, label: string): ModalRow {
+  return {
+    height: 42,
+    draw(view, left, top, width) {
+      view.ctx.fillStyle = '#ffedbf'
+      view.ctx.fillRect(left, top, width, 34)
+      view.text(`融合${material}`, left + 69, top + 17, 16, '#844710')
+      view.text('→', left + 135, top + 17, 20, '#bc721e')
+      view.text(label, left + 217, top + 17, 18, green)
+    },
+  }
+}
+
+function attributes(stats: Stat[]): ModalRow {
+  const step = 30
+  return {
+    height: step * (stats.length + 1),
+    draw(view, left, top, width) {
+      const { ctx } = view
+      const attribute = left + 36
+      const current = left + 100
+      const fused = left + 172
+      const delta = left + 251
+      const header = top + step / 2
+      ctx.fillStyle = '#ffda80'
+      ctx.fillRect(left, top, width, step)
+      view.text('属性', attribute, header, 15)
+      view.text('当前', current, header, 15)
+      view.text('融合后', fused, header, 15)
+      view.text('变化', delta, header, 15, '#85400e')
+      stats.forEach(([label, before, after, unit = ''], index) => {
+        const center = header + (index + 1) * step
+        const diff = after - before
+        const suffix = unit === '%' ? '个百分点' : unit
+        const change = diff ? `${diff > 0 ? '+' : ''}${diff}${suffix}` : '不变'
+        ctx.fillStyle = index % 2 ? '#fff0d0' : '#fffaf0'
+        ctx.fillRect(left, center - step / 2, width, step)
+        if (diff > 0) {
+          ctx.fillStyle = '#e1f3ce'
+          ctx.fillRect(delta - 42, center - 12, 84, 24)
+        }
+        view.text(label, attribute, center, 15, undefined, 64)
+        view.text(`${before}${unit}`, current, center, 16, '#755c49', 54)
+        view.text('→', left + 136, center, 15, diff ? '#ba741a' : '#b5aa98')
+        view.text(`${after}${unit}`, fused, center, 18, undefined, 54)
+        view.text(change, delta, center, diff ? 17 : 14, diff ? green : muted, 80)
+      })
+    },
+  }
+}
+
+function skillRows(title: string, items: SkillInfo[], color: string): ModalRow[] {
+  return items.map(({ name, detail }, index) => {
+    const heading = index === 0 ? 34 : 0
+    const lines: string[] = []
+    for (const phrase of detail?.match(/[^，、]+[，、]?/g) ?? []) {
+      const last = lines.length - 1
+      if (last >= 0 && lines[last]!.length + phrase.length <= 19) lines[last] += phrase
+      else lines.push(phrase)
+    }
+    return {
+      height: heading + 28 + lines.length * 20,
+      draw(view, left, top, width) {
+        const { ctx } = view
+        if (heading) {
+          ctx.fillStyle = color
+          ctx.fillRect(left, top + 11, 4, 17)
+          view.text(title, left + 46, top + 20, 16, color)
+          ctx.fillStyle = '#e8c996'
+          ctx.fillRect(left + 90, top + 19, width - 90, 1)
+        }
+        ctx.fillStyle = color
+        ctx.font = 'bold 15px sans-serif'
+        ctx.fillText(name, left + 10, top + heading + 13)
+        ctx.fillStyle = '#674b38'
+        ctx.font = '14px sans-serif'
+        lines.forEach((line, row) => ctx.fillText(line, left + 10, top + heading + 34 + row * 20, width - 18))
+      },
+    }
+  })
 }
 
 export function showProfile(modal: Modal, member: Member, material: Species): void {
@@ -85,31 +165,36 @@ export function showProfile(modal: Modal, member: Member, material: Species): vo
   const current = recruit(member, [member])
   const next = recruit(fused, [fused])
   const label = preview(member, material)
-  const before = abilities(member)
-  const changes: string[] = []
-  if (label === '仅加属性') changes.push('三槽已满，不新增或替换特性。')
+  const before = abilities(member).map(skill => ({ ...skill, detail: effect(skill, current) }))
+  const changes: SkillInfo[] = []
+  const skills = before.map(({ name, rank, detail }) => ({ name: `${name} ${rank}级`, detail }))
+  if (label === '仅加属性') changes.push({ name: '三槽已满，不新增或替换特性。' })
   for (const skill of abilities(fused)) {
     const previous = before.find(item => item.kind === skill.kind)
-    const description = effect(skill, next)
-    if (!previous || previous.rank !== skill.rank || effect(previous, current) !== description) {
-      const rank = previous && previous.rank !== skill.rank ? `${previous.rank}→${skill.rank}` : skill.rank
-      changes.push(`${skill.name}${rank}级：${description}`)
-    }
+    const detail = effect(skill, next)
+    const upgraded = previous && previous.rank !== skill.rank
+    const rank = upgraded ? `${previous.rank} → ${skill.rank}` : skill.rank
+    const name = `${skill.name} ${rank}级`
+    if (detail !== previous?.detail) changes.push({ name, detail })
+    else if (upgraded) changes.push({ name })
   }
-  if (member.form && formEffect(member) !== formEffect(fused)) {
-    changes.push(`${member.form}：${formEffect(fused)}`)
+  if (member.form) {
+    const name = member.form
+    const detail = formEffect(member)
+    const after = formEffect(fused)
+    skills.push({ name, detail })
+    if (detail !== after) changes.push({ name, detail: after })
   }
-  modal.show(`${member.form ?? member.kind} #${member.id} · ${member.level}级`, [
-    `融合${material}：${label}`,
-    '属性　　当前 → 融合后　变化',
-    stat('等级　　', member.level, fused.level),
-    stat('生命　　', current.unit.hp, next.unit.hp),
-    stat('攻击　　', current.attack, next.attack),
-    stat('攻击间隔', current.interval, next.interval, '秒'),
-    stat('普攻减伤', Math.round(current.armor * 100), Math.round(next.armor * 100), '%'),
-    '融合后的变化', ...changes,
-    '当前技能',
-    ...before.map(skill => `${skill.name}${skill.rank}级：${effect(skill, current)}`),
-    ...(member.form ? [`${member.form}：${formEffect(member)}`] : []),
+  modal.showRows(`${member.form ?? member.kind} #${member.id} · ${member.level}级`, [
+    summary(material, label),
+    attributes([
+      ['等级', member.level, fused.level],
+      ['生命', current.unit.hp, next.unit.hp],
+      ['攻击', current.attack, next.attack],
+      ['攻击间隔', current.interval, next.interval, '秒'],
+      ['普攻减伤', Math.round(current.armor * 100), Math.round(next.armor * 100), '%'],
+    ]),
+    ...skillRows('技能变化', changes, green),
+    ...skillRows('当前技能', skills, '#8a501b'),
   ])
 }
