@@ -38,6 +38,7 @@ export class Session {
   duelRunId?: string
 
   private feedback?: Feedback
+  private pausedAt?: number
   private playback?: Playback
   private trial = false
   private lockedUntil = 0
@@ -54,6 +55,27 @@ export class Session {
     if (this.feedback) return 'feedback'
     if (this.trial) return 'trial'
     return this.game.phase
+  }
+
+  pause(): void {
+    this.playback?.pause()
+    if (this.feedback) this.pausedAt ??= Date.now()
+  }
+
+  suspend(): () => void {
+    this.pause()
+    const { game, history, feedback, pausedAt, playback, trial } = this
+    return () => {
+      this.modal.close()
+      this.game = game
+      this.history = history
+      this.feedback = feedback
+      this.pausedAt = pausedAt
+      this.playback = playback
+      this.trial = trial
+      this.lockedUntil = 0
+      this.persist()
+    }
   }
 
   assign(target: number): void {
@@ -106,6 +128,10 @@ export class Session {
   drawFeedback(view: View, timeMs: number): void {
     const feedback = this.feedback
     if (!feedback) return
+    if (this.pausedAt !== undefined) {
+      feedback.startedAt += Math.max(0, timeMs - this.pausedAt)
+      this.pausedAt = undefined
+    }
     view.block()
     const elapsed = Math.max(0, timeMs - feedback.startedAt)
     paintFeedback(view, feedback, elapsed)
@@ -151,6 +177,7 @@ export class Session {
   private replace(game: Game): void {
     this.modal.close()
     this.feedback = undefined
+    this.pausedAt = undefined
     this.playback = undefined
     this.trial = false
     this.lockedUntil = 0

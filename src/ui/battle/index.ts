@@ -17,7 +17,7 @@ export class Playback {
   private cursor = -1
   private elapsed = 0
   private previous?: number
-  private endedAt?: number
+  private finalAge?: number
   private finished = false
 
   constructor(
@@ -31,22 +31,30 @@ export class Playback {
     this.limit = battle.limit
   }
 
+  pause(): void {
+    this.previous = undefined
+  }
+
   private advance(now: number): void {
-    if (this.endedAt !== undefined) return
     const previous = this.previous ?? now
     this.previous = Math.max(previous, now)
-    this.elapsed += (this.previous - previous) * this.speed
+    const delta = this.previous - previous
+    if (this.finalAge !== undefined) {
+      this.finalAge += delta
+      return
+    }
+    this.elapsed += delta * this.speed
     while (this.cursor + 1 < this.scenes.length && this.scenes[this.cursor + 1].at <= this.elapsed) {
       const current = this.scenes[++this.cursor]
       if (current.sound) this.audio.play(current.sound)
     }
-    if (this.cursor === this.scenes.length - 1) this.endedAt = now
+    if (this.cursor === this.scenes.length - 1) this.finalAge = 0
   }
 
   private cycle(): void {
-    if (this.finished || this.endedAt !== undefined) return
+    if (this.finished || this.finalAge !== undefined) return
     this.advance(Date.now())
-    if (this.endedAt === undefined) this.speed = this.speed % 3 + 1
+    if (this.finalAge === undefined) this.speed = this.speed % 3 + 1
   }
 
   private complete(): void {
@@ -59,8 +67,8 @@ export class Playback {
     if (this.finished) return
     this.advance(timeMs)
     const scene = this.scenes[this.cursor]
-    const final = this.endedAt !== undefined
-    const age = this.endedAt === undefined ? this.elapsed - scene.at : Math.max(0, timeMs - this.endedAt)
+    const final = this.finalAge !== undefined
+    const age = this.finalAge ?? this.elapsed - scene.at
     if (final && age >= 800) {
       this.complete()
       return

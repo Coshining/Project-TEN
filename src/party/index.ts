@@ -17,6 +17,14 @@ export class Party {
 
   constructor(private readonly audio: AudioBus, private readonly modal: Modal) {}
 
+  get phase(): State['phase'] | undefined {
+    return this.state?.phase
+  }
+
+  pause(): void {
+    if (this.state?.phase === 'battle') this.state.playback.pause()
+  }
+
   start(entry: PartyEntry): void {
     if (this.state) return
     this.modal.close()
@@ -30,7 +38,7 @@ export class Party {
     this.audio.scene('draft')
   }
 
-  private readonly confirmExit = (): void => {
+  readonly confirmExit = (): void => {
     this.modal.show('退出狂欢？', [
       '退出后不能继续这次狂欢。',
       '原来的十只阵容与通关成绩都会保留。',
@@ -72,7 +80,10 @@ export class Party {
   draw(view: View, timeMs: number, reducedMotion: boolean): boolean {
     if (!this.state) return false
     view.block()
-    if (this.state.phase === 'battle') this.state.playback.draw(view, timeMs, reducedMotion)
+    if (this.state.phase === 'battle') {
+      this.audio.scene('boss')
+      this.state.playback.draw(view, timeMs, reducedMotion)
+    }
     const current = this.state
     if (current.phase === 'draft') {
       draft(view, current.round, {
