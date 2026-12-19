@@ -21,7 +21,7 @@ function drawLevel(view: View, member: Member, slot: Slot, inspect: () => void):
   const icon = center + badge / 2 - (compact ? 10 : 14)
   const middle = top + 40
   view.panel(center - badge / 2, middle - 15, badge, 30, '#fff5d5', 13)
-  const label = `${member.kind}${member.id} ${member.level}级`
+  const label = `${member.kind}#${member.id} ${member.level}级`
   view.text(label, center - 8, middle, compact ? 12 : 15, undefined, badge - 24)
   view.panel(icon - 7, middle - 7, 14, 14, '#ffe070', 7)
   view.text('i', icon, middle, 12)
@@ -37,7 +37,7 @@ function drawFusion(view: View, member: Member, slot: Slot, roster: Roster): voi
   const tipTop = top + height - tipHeight - 3
   const bodyTop = top + 62
   const bodyHeight = tipTop - bodyTop
-  const size = Math.min(width, bodyHeight)
+  const size = Math.max(0, Math.min(width, bodyHeight))
   drawCreature(view.ctx, member.kind, center, bodyTop + bodyHeight / 2, size, Object.keys(member.traits), member.form)
   view.panel(center - tipWidth / 2, tipTop, tipWidth, tipHeight, limited ? '#ffd4ad' : '#fff1a4', 9)
   const wide = tipWidth >= 96

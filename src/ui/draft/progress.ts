@@ -1,4 +1,4 @@
-import { drawCreature } from '../../art/index.js'
+import { drawBoss } from '../../art/enemies.js'
 import { enemyInfo } from '../../combat/index.js'
 import type { Stage } from '../../game/model.js'
 import type { Game } from '../../game/rules.js'
@@ -27,7 +27,7 @@ function drawEncounter(view: View, modal: Modal, game: Game, top: number): void 
   const center = view.width - 50
   const nameWidth = enemy.name.length * 16
   view.text(timing, 162, top + 21, 13, '#704631', 124)
-  drawCreature(view.ctx, enemy.name, center - 61, top + 21, 38)
+  drawBoss(view.ctx, enemy.name, center - 61, top + 21, 38)
   view.text(enemy.name, center, top + 20, 16, accent)
   view.ctx.save()
   view.ctx.fillStyle = accent

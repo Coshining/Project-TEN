@@ -46,7 +46,7 @@ export function drawDraft(
 ): void {
   const available = view.bottom - view.top - 50
   const header = 98
-  const footer = Math.max(126, Math.min(158, available - header - 258))
+  const footer = Math.max(124, Math.min(158, available - header - 272))
   const top = view.top + 50 + header
   const bottom = view.bottom - footer
   drawProgress(view, modal, game, history, header)
