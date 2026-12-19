@@ -1,0 +1,152 @@
+import type { PartyEntry, VideoClaim, VideoKind, VideoTicket } from '../collection/protocol.js'
+import { mode, type Game } from '../game/rules.js'
+import { call, enabled } from '../online/client.js'
+import { track } from '../ops/index.js'
+import type { View } from '../ui/kit.js'
+import type { Modal } from '../ui/modal.js'
+import { Claims } from './queue.js'
+import { adUnitId, configured, RewardedVideo } from './wechat.js'
+
+type Offer = { runId: string; kind: VideoKind; ready: boolean; retryAt: number }
+type Button = { label: string; run: () => Promise<void> }
+
+export class Ads {
+  private readonly claims = new Claims()
+  private readonly video = new RewardedVideo()
+  private offer?: Offer
+  private busy = false
+  private notice?: { title: string; message: string }
+
+  constructor(
+    private readonly modal: Modal,
+    private readonly launch: (entry: PartyEntry) => void,
+    private readonly refresh: () => void,
+  ) {}
+
+  private async inspect(offer: Offer): Promise<void> {
+    const { runId, kind } = offer
+    offer.retryAt = Infinity
+    try {
+      const { ledger, videoEnabled } = await call<'profile'>({ action: 'profile', runId })
+      if (this.offer !== offer) return
+      if (!ledger?.base || ledger.runId !== runId) {
+        offer.retryAt = Date.now() + 5000
+        return
+      }
+      if (ledger.party && !ledger.partyStarted) this.claims.rememberParty(runId)
+      offer.ready = videoEnabled === true && !ledger[kind]
+    } catch {
+      offer.retryAt = Date.now() + 15000
+    }
+  }
+
+  private async confirm(claim: VideoClaim): Promise<void> {
+    try {
+      await this.claims.redeem(claim)
+    } catch {
+      this.notice = { title: '暂未确认奖励', message: '请联网后点击补领，无需重新观看。' }
+      return
+    }
+    this.offer = undefined
+    this.refresh()
+    if (claim.kind === 'double') {
+      this.notice = { title: '双倍材料已确认', message: '可在动物村查看材料。' }
+    }
+  }
+
+  private async watch(game: Game, ticket: VideoTicket): Promise<void> {
+    const { runId, kind } = ticket
+    if (ticket.expiresAt <= Date.now()) throw new Error('视频凭据已过期，请重新打开。')
+    const result = await this.video.show(() => track('视频展示', runId, mode))
+    if (result === 'unavailable') throw new Error('暂无可用视频，请稍后再试。')
+    track('视频关闭', runId, mode)
+    if (result !== 'ended') {
+      this.notice = { title: '未完整观看', message: '未领取额外奖励，基础材料不受影响。' }
+      return
+    }
+    const claim = this.claims.enqueue(game, ticket)
+    if (kind === 'party') this.offer = undefined
+    await this.confirm(claim)
+  }
+
+  private async prepare(game: Game, kind: VideoKind): Promise<void> {
+    const runId = game.id
+    if (!this.claims.save()) throw new Error('无法保存补领记录，请检查本地存储后重试。')
+    const response = await call<'profile'>({ action: 'profile', runId, prepare: kind })
+    const { ticket, ledger } = response
+    if (!response.videoEnabled || !ledger?.base || ledger.runId !== runId || ledger[kind] ||
+        !ticket || ticket.runId !== runId || ticket.kind !== kind || ticket.adUnitId !== adUnitId ||
+        !ticket.receipt?.trim() || !Number.isFinite(ticket.expiresAt) || ticket.expiresAt <= Date.now()) {
+      throw new Error('视频资格暂不可用，基础材料不受影响。')
+    }
+    if (this.offer?.runId !== runId || this.modal.visible) return
+    const party = kind === 'party'
+    this.modal.show(party ? '狂欢挑战' : '双倍材料', [
+      party ? '完整观看视频后，保留这支队伍，另发五只挑战隐藏首领。' : '完整观看视频后，再领一份本局的基础材料。',
+      '关闭或中途退出不影响基础奖励。',
+    ], [{ label: '观看视频', run: () => {
+      this.modal.close()
+      void this.perform(() => this.watch(game, ticket))
+    } }])
+  }
+
+  private async enter(runId: string): Promise<void> {
+    const { ledger } = await call<'profile'>({ action: 'profile', runId })
+    if (ledger?.runId !== runId || !ledger.party || ledger.partyStarted) {
+      this.claims.consumed(runId)
+      throw new Error('本局狂欢资格不可用或已经使用。')
+    }
+    const { partyEntry } = await call<'profile'>({ action: 'profile', runId, enterParty: true })
+    if (partyEntry?.runId !== runId || partyEntry.extra !== 5 || !partyEntry.team.length) {
+      throw new Error('云端未确认狂欢阵容。')
+    }
+    this.claims.consumed(runId)
+    this.launch(partyEntry)
+  }
+
+  private async perform(work: () => Promise<void>): Promise<void> {
+    if (this.busy) return
+    this.busy = true
+    try {
+      await work()
+    } catch (error) {
+      this.offer = undefined
+      this.notice = { title: '暂不可用', message: error instanceof Error ? error.message : '请稍后再试。' }
+    } finally {
+      this.busy = false
+    }
+  }
+
+  private button(game: Game, won: boolean): Button | undefined {
+    const claim = this.claims.next
+    if (claim) {
+      const label = claim.kind === 'party' ? '补领狂欢资格' : '补领双倍材料'
+      return { label, run: () => this.confirm(claim) }
+    }
+    const party = this.claims.party
+    if (party) return { label: '进入狂欢 · 再发五只', run: () => this.enter(party) }
+    if (!this.video.ready()) return
+    const kind = won ? 'party' : 'double'
+    if (this.offer?.runId !== game.id || this.offer.kind !== kind) {
+      this.offer = { runId: game.id, kind, ready: false, retryAt: 0 }
+    }
+    if (Date.now() >= this.offer.retryAt) void this.inspect(this.offer)
+    if (!this.offer.ready) return
+    const label = won ? '看视频 · 狂欢再发五只' : '看视频 · 材料翻倍'
+    return { label, run: () => this.prepare(game, kind) }
+  }
+
+  draw(view: View, game: Game, won: boolean, left: number, top: number, width: number): boolean {
+    if (!enabled || !configured || game.mode !== mode || game.phase !== 'result' || game.tutorial) return false
+    if (!this.claims.restore()) return false
+    if (this.notice && !this.modal.visible) {
+      this.modal.show(this.notice.title, [this.notice.message])
+      this.notice = undefined
+    }
+    if (this.busy) return false
+    const button = this.button(game, won)
+    if (!button) return false
+    view.button(button.label, left, top, width, 44, () => void this.perform(button.run), '#ffefab')
+    return true
+  }
+}
