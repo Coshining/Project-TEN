@@ -1,4 +1,5 @@
 import { Ads } from './ads/index.js'
+import { adPreview } from './ads/preview.js'
 import { drawMeadow } from './art/index.js'
 import { AudioBus } from './audio/index.js'
 import { Navigation } from './home/navigation.js'
@@ -40,14 +41,19 @@ if (session.phase === 'box' && !online.competitive) trackGame(session.game, sess
 function drawMenu(): void {
   const { game, history } = session
   const top = view.bottom - 50
+  const preview = adPreview && !online.competitive && game.phase === 'result' && !game.tutorial
+  if (preview) {
+    const left = cloudEnabled ? 202 : 186
+    view.button('广告测试', left, top, view.width - left - 12, 44, navigation.previewAds)
+  }
   if (!cloudEnabled) {
     const width = 162
-    village.button(view, (view.width - width) / 2, top, width)
+    village.button(view, preview ? 12 : (view.width - width) / 2, top, width)
     return
   }
   const won = history[history.length - 1]?.battle.result === '胜利'
-  const offer = !party.phase && game.phase === 'result' && village.ready(game) && !game.tutorial
-    && ads.draw(view, game, won, 202, top, 146)
+  const offer = preview || (!party.phase && game.phase === 'result' && village.ready(game) && !game.tutorial
+    && ads.draw(view, game, won, 202, top, 146))
   const width = offer ? 89 : 162
   village.button(view, 12, top, width)
   view.button(offer ? '联网' : '联网菜单', offer ? 107 : 186, top, width, 44, () => online.menu(), '#ffe6ad')
