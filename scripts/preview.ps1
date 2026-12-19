@@ -36,15 +36,14 @@ try {
     }
   }
   const checkHistory = async (kind,switchStage=false) => {
-    await page.locator(`[data-history="${kind}"]`).click()
-    const content = dialog.locator(kind==='log' ? '.log-events' : '.damage-rank')
+    await page.locator(`.history-tools [data-history="${kind}"]`).click()
+    const content = dialog.locator(`.history-${kind}`)
     await content.waitFor()
     assert.ok((await content.innerText()).trim(),`Empty history: ${kind}`)
     if (switchStage) {
-      const stages = dialog.locator('[data-stage]')
-      await stages.first().click()
+      await dialog.locator('[data-stage="3"]').click()
       const first = await content.innerText()
-      await stages.nth(1).click()
+      await dialog.locator('[data-stage="6"]').click()
       assert.notEqual(await content.innerText(),first,'Trial history did not change')
     }
     await closeDialog()
