@@ -15,13 +15,19 @@ function Test-Game {
 
 function Get-CloudConfig {
     $path = Join-Path $root 'config/wechat.local.json'
-    $settings = [PSCustomObject]@{ WX_APPID = [string]$env:WX_APPID; WX_ENV = [string]$env:WX_ENV }
+    $settings = [PSCustomObject]@{
+        WX_APPID = [string]$env:WX_APPID
+        WX_ENV = [string]$env:WX_ENV
+        WX_FUNCTION = 'ten'
+    }
     if (-not $settings.WX_APPID -and -not $settings.WX_ENV -and (Test-Path -LiteralPath $path)) {
         try {
             $local = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
         } catch { throw '无法读取 config/wechat.local.json。' }
         $settings.WX_APPID = [string]$local.WX_APPID
         $settings.WX_ENV = [string]$local.WX_ENV
+        if ($local.WX_FUNCTION) { $settings.WX_FUNCTION = [string]$local.WX_FUNCTION }
+        if ($settings.WX_FUNCTION -cnotin @('ten', 'ten-dev')) { throw '本地 WX_FUNCTION 必须是 ten 或 ten-dev。' }
         if (-not $settings.WX_APPID -or -not $settings.WX_ENV) { throw '本地云配置缺少 WX_APPID 或 WX_ENV。' }
     }
     if ($settings.WX_APPID -and $settings.WX_APPID -cnotmatch '^wx[0-9a-f]{16}$') {
@@ -50,11 +56,13 @@ function Build-Game {
     Test-Game
     Write-Log '打包微信小游戏'
     $envId = ConvertTo-Json -InputObject $cloud.WX_ENV -Compress
+    $functionName = ConvertTo-Json -InputObject $cloud.WX_FUNCTION -Compress
     $adUnit = ConvertTo-Json -InputObject ([string]$env:WX_AD_UNIT) -Compress
     $constants = "logs/wx-$PID.ts"
     try {
         Set-Content -LiteralPath $constants -Encoding UTF8 -Value @(
             "export const __WX_ENV__ = $envId;"
+            "export const __WX_FUNCTION__ = $functionName;"
             "export const __WX_AD_UNIT__ = $adUnit;"
         )
         Invoke-Tool '.\node_modules\.bin\esbuild.cmd' @(

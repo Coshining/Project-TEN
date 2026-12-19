@@ -3,7 +3,8 @@ import type { DecorateRequest, ProfileRequest, ProfileResponse } from '../collec
 import type { Member } from '../game/model.js'
 import type { Game } from '../game/rules.js'
 
-export const cloudFunction = 'ten'
+declare const __WX_FUNCTION__: string
+export const cloudFunction = typeof __WX_FUNCTION__ === 'string' ? __WX_FUNCTION__ : 'ten'
 export type ChallengeKind = 'blind' | 'arena'
 export type DailyConfig = { date: string; version: string; seed: number; rule: string }
 export type Score = { seconds: number; hp: number; maxHp: number }
