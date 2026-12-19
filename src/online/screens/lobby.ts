@@ -25,6 +25,7 @@ function compatible(config: Challenge | DailyConfig): void {
 
 export class Lobby {
   private generation = 0
+  private waiting = false
 
   constructor(
     private readonly session: Session,
@@ -35,17 +36,26 @@ export class Lobby {
 
   cancel(): void {
     this.generation++
+    this.waiting = false
+  }
+
+  checkClosed(): void {
+    if (this.waiting && !this.modal.visible) this.cancel()
   }
 
   private request<Value>(work: () => Promise<Value>, accept: (value: Value) => void): void {
     const token = ++this.generation
-    const game = this.session.game
-    const current = () => token === this.generation && game === this.session.game && this.modal.visible
+    const runId = this.session.game.id
+    this.waiting = true
+    const current = () => token === this.generation && runId === this.session.game.id && this.modal.visible
     this.modal.show('同资源竞技', ['正在连接云端，关闭可取消等待。'])
     void work().then(value => {
-      if (current()) accept(value)
+      if (!current()) return
+      this.waiting = false
+      accept(value)
     }).catch(error => {
       if (!current()) return
+      this.waiting = false
       this.modal.show('暂时无法完成', [error instanceof Error ? error.message : '请检查网络后重试。'], [
         { label: '重试', run: () => this.request(work, accept) },
         { label: '普通新局', run: () => this.newRun() },

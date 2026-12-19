@@ -63,6 +63,7 @@ export class Online {
   }
 
   draw(view: View, timeMs: number, reducedMotion: boolean): boolean {
+    this.lobby.checkClosed()
     const { game, phase } = this.session
     if (game.id !== this.currentId) {
       this.reset()
