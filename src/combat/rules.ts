@@ -20,6 +20,7 @@ export const rulesV1 = {
     水牛: { hp: 105, attack: 9, interval: 1 },
   } satisfies Record<Species, Stats>,
   growth: { hp: 50, attack: 6, pigHp: 40, beeAttack: 1 },
+  duel: { halfGain: 0.2, hp: 0.32, attack: 0.48 },
   armor: { base: 0.18, extra: 0.12, cap: 0.55 },
   turtle: { period: 4, shield: 16, extra: 9 },
   combo: { every: 3, extra: 0.5, cap: 3, shield: 8, shieldPerLevel: 1, duration: 2 },
@@ -106,6 +107,17 @@ export function recruit(member: Member, team: Member[]): Fighter {
   ally.member = member
   if (traits.龟) ally.armor = Math.min(armor.cap, armor.base + (traits.龟 - 1) * armor.extra)
   return ally
+}
+
+export function recruitForDuel(member: Member, team: Member[]): Fighter {
+  const fighter = recruit(member, team)
+  const { duel } = rulesV1
+  const fusions = member.level - 1
+  const gain = fusions / (fusions + duel.halfGain)
+  fighter.unit.maxHp = Math.round(fighter.unit.maxHp * (1 + duel.hp * gain))
+  fighter.unit.hp = fighter.unit.maxHp
+  fighter.attack = Math.round(fighter.attack * (1 + duel.attack * gain))
+  return fighter
 }
 
 export function cloneOf(parent: Fighter, id: number, rank: number): Fighter {

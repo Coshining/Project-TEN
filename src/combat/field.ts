@@ -1,5 +1,5 @@
 import type { Member } from '../game/model.js'
-import { cloneOf, hatch, hatchRanks, rankOf, recruit, rulesV1, skillPower } from './rules.js'
+import { cloneOf, hatch, hatchRanks, rankOf, recruit, recruitForDuel, rulesV1, skillPower } from './rules.js'
 import { strike } from './strike.js'
 import { summarize } from './summary.js'
 import type { Battle, CombatEffect, DamageEntry, Fighter, Frame, RecordEntry, Trigger } from './types.js'
@@ -23,10 +23,11 @@ export class Field {
   private readonly damageByOwner = new Map<number, number>()
 
   constructor(team: Member[], opponent: Fighter | Member[]) {
-    this.allies = team.map(member => recruit(member, team))
+    const prepare = Array.isArray(opponent) ? recruitForDuel : recruit
+    this.allies = team.map(member => prepare(member, team))
     const offset = Math.max(100, ...team.map(member => member.id))
     this.enemies = Array.isArray(opponent) ? opponent.map(member => {
-      const fighter = recruit(member, opponent)
+      const fighter = prepare(member, opponent)
       const id = offset + member.id
       fighter.unit = { ...fighter.unit, side: 'enemy', id, owner: id, name: `敌方${fighter.unit.name}` }
       return fighter

@@ -1,7 +1,7 @@
 import { fuse, generate } from './growth.js'
 import type { Member, Species, Stage } from './model.js'
 
-export const version = '0.2.0'
+export const version = '0.3.0'
 export const mode = '普通单人'
 
 export type Run = {
