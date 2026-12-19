@@ -2,7 +2,8 @@
     [Parameter(Mandatory, Position = 0)]
     [ValidateSet('install', 'check', 'build', 'open')]
     [string]$Action,
-    [switch]$SaveLocalCloud
+    [switch]$SaveLocalCloud,
+    [switch]$AdPreview
 )
 
 $ErrorActionPreference = 'Stop'
@@ -52,6 +53,11 @@ function Build-Game {
         throw '缺少小游戏入口 src/main.ts，无法构建。'
     }
     $cloud = Get-CloudConfig
+    if ($AdPreview -and ($cloud.WX_FUNCTION -cne 'ten-dev' -or $env:WX_AD_UNIT)) {
+        throw '广告模拟仅允许 ten-dev 且未指定真实广告位的开发包。'
+    }
+    $preview = $AdPreview.IsPresent.ToString().ToLowerInvariant()
+    if ($AdPreview) { Write-Log '启用广告测试：仅模拟奖励，不投放真实广告。' }
     $project = Get-ProjectConfig $cloud.WX_APPID
     Test-Game
     Write-Log '打包微信小游戏'
@@ -67,6 +73,7 @@ function Build-Game {
         )
         Invoke-Tool '.\node_modules\.bin\esbuild.cmd' @(
             'src/main.ts', '--bundle', '--format=iife', '--platform=neutral',
+            "--define:__WX_AD_PREVIEW__=$preview",
             '--target=es2020', '--outfile=dist/game.js', '--legal-comments=none', "--inject:$constants"
         )
     } finally {
