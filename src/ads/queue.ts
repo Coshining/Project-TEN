@@ -77,6 +77,11 @@ export class Claims {
     this.save()
   }
 
+  expire(claim: VideoClaim): void {
+    this.pending = this.pending.filter(item => item !== claim)
+    this.save()
+  }
+
   enqueue(game: Game, ticket: VideoTicket): VideoClaim {
     const updated = queueVideo(this.pending, game, ticket, true)
     if (updated === this.pending) throw new Error('未能确认本局视频资格。')

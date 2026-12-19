@@ -14,6 +14,7 @@ export class Ads {
   private readonly claims = new Claims()
   private readonly video = new RewardedVideo()
   private offer?: Offer
+  private prepared?: VideoTicket
   private busy = false
   private notice?: { title: string; message: string }
 
@@ -43,7 +44,13 @@ export class Ads {
   private async confirm(claim: VideoClaim): Promise<void> {
     try {
       await this.claims.redeem(claim)
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.message === '完播凭据已过期') {
+        this.claims.expire(claim)
+        this.offer = undefined
+        this.notice = { title: '补领已过期', message: '云端已确认凭据过期，本次未发放额外奖励。' }
+        return
+      }
       this.notice = { title: '暂未确认奖励', message: '请联网后点击补领，无需重新观看。' }
       return
     }
@@ -55,7 +62,7 @@ export class Ads {
   }
 
   private async watch(game: Game, ticket: VideoTicket): Promise<void> {
-    const { runId, kind } = ticket
+    const { runId } = ticket
     if (ticket.expiresAt <= Date.now()) throw new Error('视频凭据已过期，请重新打开。')
     const result = await this.video.show(() => track('视频展示', runId, mode))
     if (result === 'unavailable') throw new Error('暂无可用视频，请稍后再试。')
@@ -65,7 +72,6 @@ export class Ads {
       return
     }
     const claim = this.claims.enqueue(game, ticket)
-    if (kind === 'party') this.offer = undefined
     await this.confirm(claim)
   }
 
@@ -79,8 +85,13 @@ export class Ads {
         !ticket.receipt?.trim() || !Number.isFinite(ticket.expiresAt) || ticket.expiresAt <= Date.now()) {
       throw new Error('视频资格暂不可用，基础材料不受影响。')
     }
-    if (this.offer?.runId !== runId || this.modal.visible) return
-    const party = kind === 'party'
+    this.prepared = ticket
+  }
+
+  private prompt(game: Game, ticket: VideoTicket): void {
+    this.prepared = undefined
+    if (ticket.runId !== game.id || this.modal.visible) return
+    const party = ticket.kind === 'party'
     this.modal.show(party ? '狂欢挑战' : '双倍材料', [
       party ? '完整观看视频后，保留这支队伍，另发五只挑战隐藏首领。' : '完整观看视频后，再领一份本局的基础材料。',
       '关闭或中途退出不影响基础奖励。',
@@ -139,6 +150,7 @@ export class Ads {
   draw(view: View, game: Game, won: boolean, left: number, top: number, width: number): boolean {
     if (!enabled || !configured || game.mode !== mode || game.phase !== 'result' || game.tutorial) return false
     if (!this.claims.restore()) return false
+    if (this.prepared) this.prompt(game, this.prepared)
     if (this.notice && !this.modal.visible) {
       this.modal.show(this.notice.title, [this.notice.message])
       this.notice = undefined
