@@ -21,6 +21,7 @@ export class Online {
   private fresh = false
   private currentId: string
   private resumeOriginal?: () => void
+  private uncertain = false
   onEnter?: () => void
 
   constructor(
@@ -39,23 +40,46 @@ export class Online {
         this.replay = undefined
         this.onEnter?.()
       },
-      restart: () => {
-        this.session.restart(false)
-        this.onEnter?.()
-      },
+      restart: () => this.restart(),
     })
-    try {
-      this.reset(readEntry(session.game))
-    } catch {
-      this.modal.show('无法读取竞技备份', ['请检查本地存储，确认对局来源后再继续。'])
-    }
+    this.loadEntry()
     const ticket = this.entry?.ticket
     if (enabled) onBackground(() => this.flush())
-    invitations(key => this.lobby.lookup(key), ticket && ticket.kind !== 'daily' ? ticket.id : undefined)
+    invitations(key => {
+      if (this.available()) this.lobby.lookup(key)
+    }, ticket && ticket.kind !== 'daily' ? ticket.id : undefined)
+  }
+
+  private restart(): void {
+    this.session.restart(false)
+    this.onEnter?.()
+  }
+
+  private loadEntry(): void {
+    try {
+      this.reset(readEntry(this.session.game))
+    } catch {
+      this.uncertain = this.session.game.start === '原班再试'
+      if (this.uncertain) this.available()
+    }
+  }
+
+  available(): boolean {
+    if (!this.uncertain) return true
+    this.modal.show('无法读取竞技备份', ['无法确认对局来源，已暂停上传和结算。请检查本地存储后重试。'], [
+      { label: '重新读取', run: () => {
+        this.modal.close()
+        this.loadEntry()
+      } },
+      { label: '普通新局', run: () => this.modal.show('放弃存疑进度？', ['重新开始将替换当前进度。'], [
+        { label: '确认重开', run: () => this.restart() },
+      ]) },
+    ])
+    return false
   }
 
   get competitive(): boolean {
-    return this.entry?.runId === this.session.game.id
+    return this.uncertain || this.entry?.runId === this.session.game.id
   }
 
   get original(): Game {
@@ -122,7 +146,7 @@ export class Online {
   }
 
   private flush(): void {
-    if (!enabled || this.entry) return
+    if (!enabled || this.competitive) return
     const { game } = this.session
     if (game.events.length) void this.sync.push(game)
   }
@@ -167,6 +191,7 @@ export class Online {
     this.finals = undefined
     this.replay = undefined
     this.fresh = false
+    this.uncertain = false
     this.entry = entry
     if (!entry) this.resumeOriginal = undefined
     this.session.duelRunId = entry && entry.ticket.kind !== 'daily' ? entry.runId : undefined

@@ -25,16 +25,19 @@ export class Navigation {
     private readonly party: Party,
   ) {
     online.onEnter = () => this.enterGame()
+    const verified = (action: () => void) => () => {
+      if (online.available()) action()
+    }
     this.actions = {
-      play: () => this.play(),
-      alternate: () => this.alternate(),
-      daily: () => online.daily(),
-      friends: () => online.friends(),
-      history: () => enabled ? online.history() : this.localHistory(),
-      village: () => village.open(),
-      book: () => village.open(true),
+      play: verified(() => this.play()),
+      alternate: verified(() => this.alternate()),
+      daily: verified(() => online.daily()),
+      friends: verified(() => online.friends()),
+      history: verified(() => enabled ? online.history() : this.localHistory()),
+      village: verified(() => village.open()),
+      book: verified(() => village.open(true)),
       help: () => instructions(modal),
-      menu: () => this.menu(),
+      menu: verified(() => this.menu()),
     }
     if (!online.competitive && session.phase === 'result') village.commit(session.game)
     else village.refresh()
@@ -78,6 +81,7 @@ export class Navigation {
   private adventure(): Adventure {
     const { phase, game } = this.session
     const challenge = this.online.challenge
+    if (this.online.competitive && !challenge) return { primary: '检查存档' }
     if (this.party.phase && !challenge) {
       const primary = this.party.phase === 'result' ? '狂欢结算' : '继续狂欢'
       return { primary, secondary: '退出狂欢' }
