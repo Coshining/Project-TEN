@@ -33,6 +33,14 @@ export class Village {
 
   constructor(private readonly modal: Modal, private readonly save: (game: Game) => Promise<void>) {}
 
+  get snapshot(): Collection | undefined {
+    return this.collection
+  }
+
+  get visible(): boolean {
+    return this.panel !== undefined
+  }
+
   private request(work: () => Promise<Collection>): void {
     this.pending++
     this.error = ''
@@ -50,8 +58,8 @@ export class Village {
 
   commit(game: Game): void {
     if (this.game === game) return
+    if (this.game) this.close()
     this.game = game
-    this.panel = undefined
     if (game.phase === 'result') this.settle(game)
   }
 
@@ -76,9 +84,13 @@ export class Village {
     return this.confirmed === game.id && !this.pending && !this.error
   }
 
-  private open(): void {
-    this.panel = new Panel(this.modal, change => this.request(() => changeVillage(change)))
+  open(book = false): void {
+    this.panel = new Panel(this.modal, change => this.request(() => changeVillage(change)), book)
     if (!this.pending && !this.error) this.refresh()
+  }
+
+  close(): void {
+    this.panel = undefined
   }
 
   button(view: View, left: number, top: number, width: number): void {
@@ -87,12 +99,12 @@ export class Village {
     view.button(label, left, top, width, 44, () => this.open(), '#fff6dc')
   }
 
-  draw(view: View, game: Game): boolean {
+  draw(view: View, game: Game, time = 0): boolean {
     if (this.game !== game) this.commit(game)
     if (!this.panel) return false
-    const close = () => { this.panel = undefined }
+    const close = () => this.close()
     if (this.collection && !this.pending && !this.error) {
-      this.panel.draw(view, this.collection, close)
+      this.panel.draw(view, this.collection, close, time)
     } else {
       const center = view.width / 2
       const middle = (view.top + 48 + view.bottom) / 2

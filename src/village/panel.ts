@@ -9,10 +9,13 @@ const slots: Slot[] = [0, 1, 2]
 const decorations = Object.keys(prices) as Decoration[]
 
 export class Panel {
-  private book = false
   private target?: Slot
 
-  constructor(private readonly modal: Modal, private readonly change: (action: VillageAction) => void) {}
+  constructor(
+    private readonly modal: Modal,
+    private readonly change: (action: VillageAction) => void,
+    private book = false,
+  ) {}
 
   private apply(action: VillageAction): void {
     this.modal.close()
@@ -89,7 +92,7 @@ export class Panel {
     })
   }
 
-  draw(view: View, collection: Collection, close: () => void): void {
+  draw(view: View, collection: Collection, close: () => void, time = 0): void {
     const top = view.top + 53
     view.button(this.book ? '回村庄' : '看图鉴', 12, top, 92, 44, () => {
       this.book = !this.book
