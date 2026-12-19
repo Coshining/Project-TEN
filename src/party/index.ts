@@ -1,0 +1,89 @@
+import type { AudioBus } from '../audio/index.js'
+import type { PartyEntry } from '../collection/protocol.js'
+import type { Battle } from '../combat/types.js'
+import { Playback, reportLines } from '../ui/battle/index.js'
+import type { View } from '../ui/kit.js'
+import type { Modal } from '../ui/modal.js'
+import { challenge, createRound, deal, lion, playbackInput, type Round } from './round.js'
+import { draft, settlement } from './screen.js'
+
+type State =
+  | { phase: 'draft'; round: Round; readyAt: number }
+  | { phase: 'battle'; playback: Playback }
+  | { phase: 'result'; round: Round; battle: Battle }
+
+export class Party {
+  private state?: State
+
+  constructor(private readonly audio: AudioBus, private readonly modal: Modal) {}
+
+  start(entry: PartyEntry): void {
+    if (this.state) return
+    this.modal.close()
+    this.state = { phase: 'draft', round: createRound(entry), readyAt: 0 }
+    this.audio.scene('draft')
+  }
+
+  private readonly exit = (): void => {
+    this.state = undefined
+    this.modal.close()
+    this.audio.scene('draft')
+  }
+
+  private readonly confirmExit = (): void => {
+    this.modal.show('退出狂欢？', [
+      '退出后不能继续这次狂欢。',
+      '原来的十只阵容与通关成绩都会保留。',
+    ], [{ label: '确认退出', run: this.exit }])
+  }
+
+  private readonly inspect = (): void => {
+    this.modal.show(`隐藏首领 · ${lion.name}`, [
+      `生命 ${lion.hp}，攻击 ${lion.attack}，限时 ${lion.limit} 秒。`,
+      `${lion.ability}。`,
+      '再分配五只动物，最后一只分配后自动开战。',
+      '点队员融合，或选单独加入。狂欢不计入排名与正式战绩。',
+    ])
+  }
+
+  private fight(round: Round): void {
+    const battle = challenge(round)
+    const playback = new Playback(playbackInput(round), battle, this.audio, () => {
+      if (this.state?.phase !== 'battle' || this.state.playback !== playback) return
+      this.state = { phase: 'result', round, battle }
+      this.audio.scene('draft')
+      this.audio.play(battle.result === '胜利' ? 'win' : 'lose')
+    })
+    this.state = { phase: 'battle', playback }
+    this.audio.scene('boss')
+  }
+
+  private assign(round: Round, target: number, timeMs: number): void {
+    const current = this.state
+    if (current?.phase !== 'draft' || current.round !== round || timeMs < current.readyAt || this.modal.visible) return
+    const next = deal(round, target)
+    if (next === round) return
+    const evolved = next.team.some((member, index) => member.form && !round.team[index]?.form)
+    this.audio.play(evolved ? 'evolve' : target ? 'fuse' : 'join')
+    if (next.extras.length) this.state = { phase: 'draft', round: next, readyAt: timeMs + 240 }
+    else this.fight(next)
+  }
+
+  draw(view: View, timeMs: number, reducedMotion: boolean): boolean {
+    if (!this.state) return false
+    view.block()
+    if (this.state.phase === 'battle') this.state.playback.draw(view, timeMs, reducedMotion)
+    const current = this.state
+    if (current.phase === 'draft') {
+      draft(view, current.round, {
+        assign: target => this.assign(current.round, target, timeMs),
+        inspect: this.inspect,
+        quit: this.confirmExit,
+      })
+    } else if (current.phase === 'result') {
+      const report = () => this.modal.show('狂欢战报', reportLines(current.battle))
+      settlement(view, current.round, current.battle, report, this.exit)
+    }
+    return true
+  }
+}
