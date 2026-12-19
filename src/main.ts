@@ -5,11 +5,11 @@ import './ui/game.css'
 import { meadow } from './art/meadow'
 import { assign, finish, interest, load, restart } from './game'
 import type { Stage } from './game/model'
-import { simulate } from './combat'
-import { abilityDialog, audioSettings, draft, enemyDialog, growth, home, popup, result } from './ui/screens'
+import { simulate, type Battle } from './combat'
+import { abilityDialog, audioSettings, draft, enemyDialog, growth, home, popup, result, stageTitle } from './ui/screens'
+import { reportBody, restoreReports, trialReport, type BattleReportData } from './ui/reports'
 import { play } from './ui/arena'
 import { playMusic, playSound, setMusicEnabled, setSoundEnabled } from './audio'
-import type { BattleReportData } from './ui/screens'
 
 const root = document.querySelector<HTMLElement>('#game')!
 root.insertAdjacentHTML('beforebegin', meadow())
@@ -17,7 +17,7 @@ root.insertAdjacentHTML('afterend',audioSettings())
 const initial = load()
 let game = initial.game
 let transition = 0
-let reports:BattleReportData[]=[]
+let reports: BattleReportData[] = restoreReports(game)
 
 function render() {
   clearTimeout(transition)
@@ -25,30 +25,26 @@ function render() {
   if (game.phase==='box') root.innerHTML = home()
   else if (game.phase==='draft') root.innerHTML = draft(game,reports)
   else {
-    const battle = simulate(game.team,game.count as Stage,game.seed)
+    const stage = game.count as Stage
+    const battle = simulate(game.team,stage,game.seed)
     if (game.phase==='result') root.innerHTML = result(game,battle,reports)
-    else play(root,game,battle,completed=>{
-      const battleStage=game.count as Stage
-      reports=[...reports,{stage:battleStage,battle:completed}]
-      game = finish(game,`${completed.result} · ${completed.fact}`)
-      if (game.phase==='result') {
-        root.innerHTML = result(game,completed,reports.filter(report=>report.stage!==10))
-        if(completed.result==='胜利')playSound('胜利')
-      }
-      else {
-        root.innerHTML = `<div class="trial-result"><div class="reward"><h2>试炼${completed.result}</h2><p>已恢复全员生命，原有特性保留</p></div>
-          <button class="plain" data-report="toggle" aria-expanded="false">查看战斗日志和队员伤害排行</button>
-          <div class="trial-report" hidden>${battleReport(completed,battleStage===3?'第一次试炼':'第二次试炼')}</div>
-          <button class="primary" data-action="continue">继续招募，第 ${game.count+1} 只</button></div>`
-      }
-    })
+    else play(root,game,battle,completed=>completeBattle(stage,completed))
   }
 }
 
-function battleReport(battle: BattleReportData['battle'],title:string) {
-  const events=battle.frames.flatMap(frame=>frame.events.map(text=>`<p><time>${frame.time} 秒</time>${text}</p>`)).join('')
-  const ranking=battle.damages.map(item=>`<li>${item.name}：${item.damage} 点</li>`).join('')
-  return `<details class="journal"><summary><strong>${title} · 战斗记录与伤害榜</strong></summary><ol>${ranking}</ol>${events}</details>`
+function completeBattle(stage: Stage, battle: Battle) {
+  if (game.phase!=='battle' || game.count!==stage) return
+  game = finish(game,`${battle.result} · ${battle.fact}`)
+  if (stage===10) {
+    root.innerHTML = result(game,battle,reports)
+    if (battle.result==='胜利') playSound('胜利')
+    return
+  }
+  reports.push({stage,battle})
+  root.innerHTML = `<div class="trial-result"><div class="reward"><h2>试炼${battle.result}</h2><p>已恢复全员生命，原有特性保留</p></div>
+    <button class="plain" data-report="toggle" aria-expanded="false">查看战斗日志和队员伤害排行</button>
+    <div class="trial-report" hidden>${trialReport(battle,stageTitle(stage))}</div>
+    <button class="primary" data-action="continue">继续招募，第 ${game.count+1} 只</button></div>`
 }
 
 function allocate(target: number) {
@@ -88,23 +84,27 @@ root.addEventListener('click', event=>{
     return
   }
   if (!root.contains(button)) return
-  const {action,target} = button.dataset
+  const {action,target,history,stage,inspect,enemy} = button.dataset
   if (action==='close') button.closest('dialog')?.close()
-  else if (action==='next') render()
-  else if (button.dataset.report==='toggle') {
-    const panel=root.querySelector<HTMLElement>('.trial-report')
-    if(panel)panel.hidden=!panel.hidden
-    button.setAttribute('aria-expanded',String(panel?.hidden===false))
+  else if (history==='log' || history==='rank') {
+    const selected = stage==='3' || stage==='6' ? Number(stage) : undefined
+    explain(history==='log'?'战斗日志':'队员伤害排行',reportBody(reports,history,selected))
   }
   else if (button.closest('dialog')) return
-  else if (action==='continue') render()
-  else if (action==='help') explain('怎么玩？','开箱后第一只自动入队。点队员，把新动物融合给它；点「加入队伍」，就多一名伙伴。<br><br>第 3、6 只后自动试炼，输赢都能继续。分配完第 10 只，挑战最终首领！')
-  else if (button.dataset.inspect) {
-    const member=game.team.find(item=>item.id===Number(button.dataset.inspect))
-    if (member) showDialog(abilityDialog(member))
+  else if (action==='next' || action==='continue') render()
+  else if (button.dataset.report==='toggle') {
+    const panel = root.querySelector<HTMLElement>('.trial-report')
+    if (!panel) return
+    panel.hidden = !panel.hidden
+    button.setAttribute('aria-expanded',String(!panel.hidden))
   }
-  else if (button.dataset.enemy) {
-    showDialog(enemyDialog(game.seed,Number(button.dataset.enemy) as Stage))
+  else if (action==='help') explain('怎么玩？','开箱后第一只自动入队。点队员，把新动物融合给它；点「加入队伍」，就多一名伙伴。<br><br>第 3、6 只后自动试炼，输赢都能继续。分配完第 10 只，挑战最终首领！')
+  else if (inspect) {
+    const member = game.team.find(item=>item.id===Number(inspect))
+    if (member) showDialog(abilityDialog(member,game))
+  }
+  else if (enemy) {
+    showDialog(enemyDialog(game.seed,Number(enemy) as Stage))
   }
   else if (transition) return
   else if (action==='open') {playMusic();allocate(0)}
