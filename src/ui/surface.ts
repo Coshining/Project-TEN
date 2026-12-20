@@ -60,6 +60,7 @@ export class Surface {
   private readonly density: number
   private readonly targets: Target[] = []
   private readonly scrollAreas: ScrollArea[] = []
+  private hitBounds?: { left: number; top: number; right: number; bottom: number }
   private blockedUntil = 0
   private pending?: {
     start: TouchPoint
@@ -96,7 +97,9 @@ export class Surface {
   }
 
   begin(): void {
-    if (this.pending && this.pending.target && !this.heldTarget(this.pending.start)) this.pending = undefined
+    if (this.pending?.target?.release && !this.pending.area && !this.heldTarget(this.pending.start)) {
+      this.pending = undefined
+    }
     this.targets.length = 0
     this.scrollAreas.length = 0
     const { ctx } = this
@@ -118,8 +121,18 @@ export class Surface {
 
   block(): void {
     this.pending = undefined
+    this.overlay()
+  }
+
+  overlay(): void {
     this.targets.length = 0
     this.scrollAreas.length = 0
+  }
+
+  clipHits(left: number, top: number, width: number, height: number, draw: () => void): void {
+    const previous = this.hitBounds
+    this.hitBounds = { left, top, right: left + width, bottom: top + height }
+    try { draw() } finally { this.hitBounds = previous }
   }
 
   guardTransition(): void {
@@ -128,7 +141,15 @@ export class Surface {
   }
 
   hit(left: number, top: number, width: number, height: number, action: () => void, release?: ReleaseKey): void {
-    this.targets.push({ left, top, right: left + width, bottom: top + height, action, release })
+    let right = left + width
+    let bottom = top + height
+    if (this.hitBounds) {
+      left = Math.max(left, this.hitBounds.left)
+      top = Math.max(top, this.hitBounds.top)
+      right = Math.min(right, this.hitBounds.right)
+      bottom = Math.min(bottom, this.hitBounds.bottom)
+    }
+    if (right > left && bottom > top) this.targets.push({ left, top, right, bottom, action, release })
   }
 
   scroll(
@@ -186,7 +207,7 @@ export class Surface {
     const target = this.targetAt(start)
     const area = this.scrollAt(start)
     if (!target && !area) return
-    if (area) {
+    if (area || target?.release) {
       this.pending = { start, target, area, lastY: start.clientY, moved: false }
       return
     }
@@ -205,6 +226,10 @@ export class Surface {
     if (!pending.area) return
     const area = pending.area
     const point = touches[0]
+    if (point.identifier !== pending.start.identifier) {
+      this.pending = undefined
+      return
+    }
     const delta = point.clientY - pending.lastY
     if (Math.abs(point.clientY - pending.start.clientY) > 8) pending.moved = true
     if (pending.moved) {
@@ -220,11 +245,11 @@ export class Surface {
     if (!pending) return
     const point = !touches.length && changedTouches.length === 1 ? changedTouches[0] : undefined
     const original = pending.target
-    const target = point && original && (!pending.area || !pending.moved)
-      ? this.targetAt(point)
-      : undefined
+    const target = point && original && point.identifier === pending.start.identifier && !pending.moved
+      ? pending.area ? this.targetAt(point) : this.heldTarget(point) : undefined
     this.pending = undefined
-    if (!target || target !== original) return
+    if (!target || !original || target.left !== original.left || target.top !== original.top ||
+      target.right !== original.right || target.bottom !== original.bottom) return
     this.block()
     target.action()
   }

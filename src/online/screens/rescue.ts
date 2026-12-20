@@ -12,7 +12,7 @@ type RescueControls = {
 export function drawRescue(
   view: View, session: Session, modal: Modal, time: number, controls: RescueControls,
 ): void {
-  view.block()
+  view.overlay()
   const { history, game } = session
   const final = history[history.length - 1]
   const footer = view.bottom - 64

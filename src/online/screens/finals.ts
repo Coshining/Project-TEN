@@ -200,7 +200,7 @@ export class Finals {
 
   draw(view: View, now: number, reduced: boolean): void {
     const { result, controls } = this
-    view.block()
+    view.overlay()
     if (result) {
       if ('battle' in result && this.playing) this.playback(view, result, now, reduced)
       else this.settlement(view, result, reduced ? 0 : now)

@@ -6,13 +6,14 @@ export type ModalRow = {
 }
 
 type Action = { label: string; run: () => void }
+type Options = { actions?: Action[]; fixedRows?: ModalRow[] }
 
 type Content = {
   title: string
   body: { lines: string[] } | { rows: ModalRow[] }
   actions: Action[]
-  layout?: { pages: ModalRow[][]; bodyHeight: number; totalHeight: number; scrollable: boolean }
-  page: number
+  fixedRows: ModalRow[]
+  rows?: ModalRow[]
   scrollOffset: number
 }
 
@@ -43,15 +44,6 @@ function wrap(ctx: CanvasRenderingContext2D, lines: string[], width: number): Mo
   }))
 }
 
-function paginate(rows: ModalRow[], available: number) {
-  const total = rows.reduce((sum, row) => sum + row.height, 0)
-  if (total <= available) return {
-    pages: [rows], bodyHeight: Math.max(lineHeight, total), totalHeight: total, scrollable: false,
-  }
-  return { pages: [rows], bodyHeight: Math.max(lineHeight, available), totalHeight: total, scrollable: true }
-
-}
-
 export class Modal {
   private content?: Content
 
@@ -59,12 +51,13 @@ export class Modal {
 
   show(title: string, lines: string[], actions: Action[] = []): void {
     this.invalidate?.()
-    this.content = { title, body: { lines: lines.slice() }, actions: actions.slice(), page: 0, scrollOffset: 0 }
+    this.content = { title, body: { lines: lines.slice() }, actions: actions.slice(), fixedRows: [], scrollOffset: 0 }
   }
 
-  showRows(title: string, rows: ModalRow[]): void {
+  showRows(title: string, rows: ModalRow[], options: Options = {}): void {
     this.invalidate?.()
-    this.content = { title, body: { rows: rows.slice() }, actions: [], page: 0, scrollOffset: 0 }
+    this.content = { title, body: { rows: rows.slice() }, actions: options.actions?.slice() ?? [],
+      fixedRows: options.fixedRows?.slice() ?? [], scrollOffset: 0 }
   }
 
   close(): void {
@@ -84,7 +77,7 @@ export class Modal {
   draw(view: View): void {
     const content = this.content
     if (!content) return
-    view.block()
+    view.overlay()
     const { ctx, width, height } = view
     ctx.save()
     ctx.fillStyle = 'rgba(42, 26, 19, 0.62)'
@@ -95,16 +88,17 @@ export class Modal {
     const contentTop = view.top + 48
     const available = view.bottom - contentTop - 24
     const actionHeight = Math.ceil(content.actions.length / 2) * controlStep
-    const fixedHeight = 92 + actionHeight
-    if (!content.layout) {
+    const headerHeight = content.fixedRows.reduce((sum, row) => sum + row.height, 0)
+    const fixedHeight = 92 + actionHeight + headerHeight
+    if (!content.rows) {
       const { body } = content
-      const rows = 'rows' in body ? body.rows : wrap(ctx, body.lines, innerWidth)
-      content.layout = paginate(rows, available - fixedHeight)
+      content.rows = 'rows' in body ? body.rows : wrap(ctx, body.lines, innerWidth)
     }
-    const { pages, bodyHeight, totalHeight, scrollable } = content.layout
-    const pageCount = pages.length
-    const pagerHeight = pageCount > 1 ? controlStep : 0
-    const cardHeight = fixedHeight + bodyHeight + pagerHeight
+    const totalHeight = content.rows.reduce((sum, row) => sum + row.height, 0)
+    const bodyHeight = Math.max(lineHeight, Math.min(totalHeight, available - fixedHeight))
+    const scrollable = totalHeight > bodyHeight
+    content.scrollOffset = Math.max(0, Math.min(content.scrollOffset, totalHeight - bodyHeight))
+    const cardHeight = fixedHeight + bodyHeight
     const top = (contentTop + view.bottom - cardHeight) / 2
 
     view.panel(14, top, width - 28, cardHeight, undefined, 20)
@@ -118,7 +112,14 @@ export class Modal {
     ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = '#48291c'
-    const bodyTop = top + 76
+    let fixedTop = top + 76
+    for (const row of content.fixedRows) {
+      ctx.save()
+      row.draw(view, inset, fixedTop, innerWidth)
+      ctx.restore()
+      fixedTop += row.height
+    }
+    const bodyTop = fixedTop
     const bodyBottom = bodyTop + bodyHeight
     if (scrollable) {
       view.scroll(inset, bodyTop, innerWidth, bodyHeight, totalHeight - bodyHeight,
@@ -128,35 +129,27 @@ export class Modal {
     ctx.beginPath()
     ctx.rect(inset, bodyTop, innerWidth, bodyHeight)
     ctx.clip()
-    let rowTop = bodyTop - content.scrollOffset
-    for (const row of pages[content.page]!) {
-      if (rowTop + row.height >= bodyTop && rowTop <= bodyBottom) {
-        ctx.save()
-        row.draw(view, inset, rowTop, innerWidth)
-        ctx.restore()
+    view.clipHits(inset, bodyTop, innerWidth, bodyHeight, () => {
+      let rowTop = bodyTop - content.scrollOffset
+      for (const row of content.rows!) {
+        if (rowTop + row.height >= bodyTop && rowTop <= bodyBottom) {
+          ctx.save()
+          row.draw(view, inset, rowTop, innerWidth)
+          ctx.restore()
+        }
+        rowTop += row.height
       }
-      rowTop += row.height
-    }
+    })
     ctx.restore()
     ctx.restore()
 
-    const footer = top + 82 + bodyHeight
-    if (pageCount > 1) this.drawPager(view, content, footer, pageCount)
-    this.drawActions(view, content, footer + pagerHeight)
-  }
-
-  private drawPager(view: View, content: Content, top: number, pageCount: number): void {
-    const turn = (page: number) => {
-      if (this.content === content) this.content = { ...content, page }
+    if (scrollable) {
+      const thumbHeight = Math.max(24, bodyHeight * bodyHeight / totalHeight)
+      const thumbTop = bodyTop + content.scrollOffset / (totalHeight - bodyHeight) * (bodyHeight - thumbHeight)
+      ctx.fillStyle = '#b97b37'
+      ctx.fillRect(width - inset + 6, thumbTop, 3, thumbHeight)
     }
-    const center = view.width / 2
-    view.text(`${content.page + 1} / ${pageCount}`, center, top + 22, 15, undefined, 92)
-    if (content.page > 0) {
-      view.button('上一页', inset, top, 92, controlHeight, () => turn(content.page - 1), '#ffe6ad')
-    }
-    if (content.page + 1 < pageCount) {
-      view.button('下一页', view.width - inset - 92, top, 92, controlHeight, () => turn(content.page + 1), '#ffe6ad')
-    }
+    this.drawActions(view, content, bodyBottom + 6)
   }
 
   private drawActions(view: View, content: Content, top: number): void {

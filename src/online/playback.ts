@@ -19,7 +19,7 @@ export class DuelPlayback {
   }
 
   draw(view: View, now: number, reduced: boolean, paused: boolean): void {
-    view.block()
+    view.overlay()
     if (this.previous && !paused) this.elapsed += Math.max(0, now - this.previous) * this.speed
     this.previous = paused ? 0 : now
     const { frames } = this.result.battle

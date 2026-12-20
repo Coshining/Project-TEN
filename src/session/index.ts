@@ -131,7 +131,7 @@ export class Session {
       feedback.startedAt += Math.max(0, timeMs - this.pausedAt)
       this.pausedAt = undefined
     }
-    view.block()
+    view.overlay()
     const elapsed = Math.max(0, timeMs - feedback.startedAt)
     paintFeedback(view, feedback, elapsed)
     if (elapsed >= feedback.duration) {
