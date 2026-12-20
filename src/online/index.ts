@@ -124,18 +124,15 @@ export class Online {
     this.lobby.daily()
   }
 
-  friends(): void {
-    this.lobby.friends(this.original)
-  }
-
   history(): void {
     this.lobby.records()
   }
 
-  public victoryBoard(): void {
+  public victoryBoard(adventure?: () => void): void {
     if (!this.available()) return
     this.lobby.cancel()
-    showVictoryBoard(this.modal, this.original, this.save)
+    const options = adventure ? { invitations: () => this.lobby.friends(this.original), adventure } : undefined
+    showVictoryBoard(this.modal, this.original, this.save, options)
   }
 
   public shareResult(): void {

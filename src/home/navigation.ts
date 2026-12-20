@@ -34,7 +34,7 @@ export class Navigation {
       play: verified(() => this.play()),
       alternate: verified(() => this.alternate()),
       daily: verified(() => online.daily()),
-      friends: verified(() => online.friends()),
+      hall: () => online.victoryBoard(() => this.hallAdventure()),
       history: verified(() => enabled ? online.history() : this.localHistory()),
       village: verified(() => village.open()),
       book: verified(() => village.open(true)),
@@ -136,13 +136,28 @@ export class Navigation {
       this.destination = adPreview ? 'homeParty' : 'party'
       return
     }
+    this.continueSession()
+  }
+
+  private hallAdventure(): void {
+    if (!this.online.available()) return
+    if (this.online.competitive) return this.alternate()
+    this.modal.close()
+    this.continueSession()
+  }
+
+  private continueSession(): void {
     this.enterGame()
     if (this.session.phase === 'box') this.session.assign(0)
   }
 
   private alternate(): void {
     if (this.online.competitive) {
-      this.modal.show('返回普通冒险？', ['将退出当前竞技局，恢复进入挑战前的普通进度。'], [
+      this.modal.show('返回普通冒险？', [
+        `${this.online.challenge} · ${this.session.game.count}/10`,
+        '退出后无法继续本次挑战，将恢复挑战前的普通冒险进度。',
+      ], [
+        { label: '保留挑战', run: () => this.modal.close() },
         { label: '确认返回', run: () => this.online.leave() },
       ])
       return

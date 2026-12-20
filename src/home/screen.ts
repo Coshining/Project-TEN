@@ -20,7 +20,7 @@ export type HomeActions = {
   play: Action
   alternate: Action
   daily: Action
-  friends: Action
+  hall: Action
   history: Action
   village: Action
   book: Action
@@ -100,7 +100,7 @@ function challenges(view: View, pen: Brush, top: number, height: number, actions
     view.hit(center - 79, top, 158, height, run)
   }
   mode(95, calendar, '每日挑战', '同题比拼', sky, actions.daily)
-  mode(265, swords, '好友对战', '盲战与擂台', leaf, actions.friends)
+  mode(265, swords, '对战大厅', '世界榜与好友榜', leaf, actions.hall)
 }
 
 function shortcuts(view: View, pen: Brush, top: number, height: number, actions: HomeActions): void {
