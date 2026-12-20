@@ -1,4 +1,5 @@
 import { duelRuleText } from '../../combat/duel.js'
+import type { Battle } from '../../combat/types.js'
 import type { Member } from '../../game/model.js'
 import type { Challenge, Match, Score } from '../protocol.js'
 
@@ -32,12 +33,18 @@ export const outcomes: Record<Match['outcome'], string> = {
   draw: '平局，擂主不变', stale: '擂主已更换，本场仅作历史',
 }
 
+export function playerResult(match: Match): Battle['result'] {
+  const defending = match.role === 'defender'
+  switch (match.result.replace('守方 · 攻方', '')) {
+    case '胜利': return defending ? '失败' : '胜利'
+    case '失败': return defending ? '胜利' : '失败'
+    case '平局': return '平局'
+    default: return '未通关'
+  }
+}
+
 export function verdict(match: Match): string {
-  if (match.role !== 'defender') return `攻方 · ${match.result}`
-  const attack = match.result.replace('守方 · 攻方', '')
-  if (attack === '胜利') return '守方 · 失败'
-  if (attack === '失败') return '守方 · 胜利'
-  return attack === '平局' ? '守方 · 平局' : `守方 · 攻方${attack}`
+  return `${match.role === 'defender' ? '守方' : '攻方'} · ${playerResult(match)}`
 }
 
 export function outcome(match: Match): string {
