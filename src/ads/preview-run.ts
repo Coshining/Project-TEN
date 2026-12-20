@@ -1,5 +1,5 @@
 import { emptyCollection } from '../collection/catalog.js'
-import type { PartyEntry, RewardState, VideoClaim, VideoKind, VideoTicket } from '../collection/protocol.js'
+import type { PartyEntry, RewardState, VideoClaim, VideoTicket } from '../collection/protocol.js'
 import { acknowledge, cleared, emptyLedger, finalGame, grantReward, queueVideo, startParty } from '../collection/state.js'
 import { simulate } from '../combat/index.js'
 import { allocate, begin, type Game, settle } from '../game/rules.js'
@@ -37,37 +37,29 @@ export class PreviewRun {
     this.state = this.base
   }
 
-  get materials(): number {
-    return this.state.collection.materials
+  status(): 'available' | 'pending' | 'claimed' {
+    if (this.state.ledger.party) return 'claimed'
+    return this.pending.length ? 'pending' : 'available'
   }
 
-  get initialMaterials(): number {
-    return this.base.collection.materials
-  }
-
-  status(kind: VideoKind): 'available' | 'pending' | 'claimed' {
-    if (this.state.ledger[kind]) return 'claimed'
-    return this.pending.some(claim => claim.kind === kind) ? 'pending' : 'available'
-  }
-
-  watch(kind: VideoKind, ended: boolean): void {
-    if (this.status(kind) !== 'available') return
+  watch(ended: boolean): void {
+    if (this.status() !== 'available') return
     const ticket: VideoTicket = {
-      kind, runId: this.game.id, adUnitId: 'preview-only', receipt: `preview-only:${kind}`, expiresAt: Infinity,
+      kind: 'party', runId: this.game.id, adUnitId: 'preview-only', receipt: 'preview-only:party', expiresAt: Infinity,
     }
     this.pending = queueVideo(this.pending, this.game, ticket, ended)
   }
 
-  redeem(kind: VideoKind): PartyEntry | 'double' | undefined {
-    const claim = this.pending.find(item => item.kind === kind)
+  redeem(): PartyEntry | undefined {
+    const claim = this.pending[0]
     if (!claim) return
     const grant = grantReward(this.state, this.game, claim, claim)
     if (!grant?.response.granted) return
-    const party = kind === 'party' ? startParty(grant.ledger, this.game) : undefined
-    if (kind === 'party' && !party) return
-    this.state = { collection: grant.collection, ledger: party?.ledger ?? grant.ledger }
+    const party = startParty(grant.ledger, this.game)
+    if (!party) return
+    this.state = { collection: grant.collection, ledger: party.ledger }
     this.pending = acknowledge(this.pending, claim, grant.response)
-    return party?.entry ?? 'double'
+    return party.entry
   }
 }
 
@@ -86,7 +78,7 @@ function prepare(game: Game, sampleFor?: string): PreviewRun | undefined {
 }
 
 export function partyPreviewStatus(game: Game): ReturnType<PreviewRun['status']> {
-  return runs.get(`won:${game.id}`)?.status('party') ?? 'available'
+  return runs.get(`won:${game.id}`)?.status() ?? 'available'
 }
 
 export function victoryPreview(input: Game): PreviewRun | undefined {

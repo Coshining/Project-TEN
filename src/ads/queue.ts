@@ -16,7 +16,7 @@ function validClaim(value: unknown): value is VideoClaim {
   if (!value || typeof value !== 'object') return false
   if (!('action' in value) || value.action !== 'reward') return false
   if (!('runId' in value) || typeof value.runId !== 'string' || !value.runId) return false
-  if (!('kind' in value) || (value.kind !== 'double' && value.kind !== 'party')) return false
+  if (!('kind' in value) || value.kind !== 'party') return false
   if (!('receipt' in value) || typeof value.receipt !== 'string') return false
   if (!('isEnded' in value) || value.isEnded !== true) return false
   return Boolean(videoClaim({
@@ -97,8 +97,8 @@ export class Claims {
       throw new Error('奖励确认失败，请重试。')
     }
     this.pending = acknowledge(this.pending, claim, response)
-    if (claim.kind === 'party' && !this.parties.includes(claim.runId)) this.parties.push(claim.runId)
+    if (!this.parties.includes(claim.runId)) this.parties.push(claim.runId)
     this.save()
-    if (response.granted) track(claim.kind === 'party' ? '狂欢资格到账' : '双倍材料到账', claim.runId, mode)
+    if (response.granted) track('狂欢资格到账', claim.runId, mode)
   }
 }

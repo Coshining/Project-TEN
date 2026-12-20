@@ -1,5 +1,4 @@
-import { economy } from '../collection/catalog.js'
-import { freeRewards, type PartyEntry, type VideoKind } from '../collection/protocol.js'
+import { freeRewards, type PartyEntry } from '../collection/protocol.js'
 import type { Game } from '../game/rules.js'
 import type { Modal } from '../ui/modal.js'
 import { partyPreviewStatus, previewRun, victoryPreview } from './preview-run.js'
@@ -8,7 +7,6 @@ declare const __WX_AD_PREVIEW__: boolean
 
 export const adPreview = !freeRewards && typeof __WX_AD_PREVIEW__ !== 'undefined' && __WX_AD_PREVIEW__
 
-const names: Record<VideoKind, string> = { party: '狂欢模式', double: '双倍材料' }
 const partyLabels = { available: '狂欢·测试', pending: '补领·测试', claimed: '狂欢已领取' }
 
 export function partyPreview(modal: Modal, game: Game, launch: (entry: PartyEntry) => void) {
@@ -19,8 +17,8 @@ export function partyPreview(modal: Modal, game: Game, launch: (entry: PartyEntr
       modal.show('无法开始狂欢', ['未能重演本局胜利阵容，未发放测试奖励。'])
       return
     }
-    if (run.status('party') === 'claimed') {
-      modal.show('狂欢测试 · 已领取', ['本局不重复发放。可免费重开，或重置本局全部模拟奖励。'], [
+    if (run.status() === 'claimed') {
+      modal.show('狂欢测试 · 已领取', ['本局不重复发放。可重开，或重置本局测试。'], [
         { label: '重置本局测试', run: () => {
           run.reset()
           modal.close()
@@ -28,9 +26,9 @@ export function partyPreview(modal: Modal, game: Game, launch: (entry: PartyEntr
       ])
       return
     }
-    if (run.status('party') === 'available') run.watch('party', true)
-    const entry = run.redeem('party')
-    if (!entry || entry === 'double') {
+    if (run.status() === 'available') run.watch(true)
+    const entry = run.redeem()
+    if (!entry) {
       modal.show('狂欢测试', ['模拟完播未能领取狂欢，请稍后重试。'])
       return
     }
@@ -47,7 +45,6 @@ export function showAdPreview(modal: Modal, game: Game, launch: (entry: PartyEnt
   }
 
   const source = run.sample ? '使用 T01 示例通关队伍，非本局阵容。' : '使用本局通关队伍。'
-  const balance = () => `模拟材料：${run.initialMaterials} → ${run.materials}`
   const back = { label: '返回测试', run: () => menu() }
   const reset = { label: '重置测试', run: () => {
     run.reset()
@@ -59,63 +56,53 @@ export function showAdPreview(modal: Modal, game: Game, launch: (entry: PartyEnt
     modal.show('广告测试 · 本机', [
       notice ?? '只模拟视频，不播放广告，不改存档。',
       source,
-      balance(),
-      `狂欢：${status[run.status('party')]}　双倍：${status[run.status('double')]}`,
+      `狂欢：${status[run.status()]}`,
     ], [
-      { label: run.sample ? '示例狂欢' : names.party, run: () => choose('party') },
-      { label: names.double, run: () => choose('double') },
+      { label: run.sample ? '示例狂欢' : '狂欢模式', run: choose },
       reset,
     ])
   }
 
-  const redeem = (kind: VideoKind): void => {
-    const before = run.materials
-    const result = run.redeem(kind)
+  const redeem = (): void => {
+    const result = run.redeem()
     if (!result) {
       menu('本次未发奖，请检查领取状态。')
-    } else if (result === 'double') {
-      modal.show('双倍材料 · 已到账', [
-        `模拟材料：${before} → ${run.materials}（+${run.materials - before}）`,
-        '本局只翻倍基础材料，发现奖励不变。',
-        '仅供测试，不计入动物村。',
-      ], [back, reset])
     } else {
       modal.close()
       launch(result)
     }
   }
 
-  const pending = (kind: VideoKind): void => {
+  const pending = (): void => {
     modal.show('模拟断线 · 待补领', [
-      `已完播，${names[kind]}尚未到账。`,
+      '已完播，狂欢资格尚未到账。',
       '模拟恢复连接后可补领，无需再看。',
-      balance(),
-    ], [{ label: '恢复并补领', run: () => redeem(kind) }, back])
+    ], [{ label: '恢复并补领', run: redeem }, back])
   }
 
-  const choose = (kind: VideoKind): void => {
-    const status = run.status(kind)
-    if (status === 'pending') return pending(kind)
+  const choose = (): void => {
+    const status = run.status()
+    if (status === 'pending') return pending()
     if (status === 'claimed') {
-      modal.show(`${names[kind]} · 已领取`, ['本局不重复发放，重置后可再试。', balance()], [back, reset])
+      modal.show('狂欢模式 · 已领取', ['本局不重复发放，重置后可再试。'], [back, reset])
       return
     }
     const skip = (exit: boolean): void => {
-      if (exit) run.watch(kind, false)
+      if (exit) run.watch(false)
       modal.show(exit ? '中途退出' : '广告无填充', [
         exit ? '未完整观看，不发额外奖励。' : '暂无可用视频，可稍后重试。',
-        `模拟材料仍为 ${run.materials}，未消耗资格。`,
-      ], [{ label: '重新模拟', run: () => choose(kind) }, back])
+        '未消耗狂欢资格。',
+      ], [{ label: '重新模拟', run: choose }, back])
     }
     const finish = (offline: boolean): void => {
-      run.watch(kind, true)
-      if (run.status(kind) !== 'pending') return menu('未获得测试资格，本次未发奖。')
-      if (offline) pending(kind)
-      else redeem(kind)
+      run.watch(true)
+      if (run.status() !== 'pending') return menu('未获得测试资格，本次未发奖。')
+      if (offline) pending()
+      else redeem()
     }
-    modal.show(`${names[kind]} · 模拟`, [
+    modal.show('狂欢模式 · 模拟', [
       source,
-      kind === 'party' ? '完播直接进入狂欢，发放 10 → 15 只。' : `完播后再领 ${economy.base} 份基础材料。`,
+      '完播直接进入狂欢，额外发放五只。',
       '仅模拟，随时关闭不影响基础奖励。',
     ], [
       { label: '模拟完播', run: () => finish(false) },
