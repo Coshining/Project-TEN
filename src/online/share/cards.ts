@@ -2,7 +2,7 @@ import type { View } from '../../ui/kit.js'
 import type { Modal, ModalRow } from '../../ui/modal.js'
 import type { Challenge } from '../protocol.js'
 import { cardLines } from '../screens/labels.js'
-import { drawAnimalCard, lineupCards, sectionTitle } from './card-art.js'
+import { codeCard, drawAnimalCard, lineupCards, sectionTitle } from './card-art.js'
 
 type Action = { label: string; run: () => void }
 
@@ -15,6 +15,12 @@ function detailRows(card: Challenge): ModalRow[] {
       sectionTitle(view, card.kind === 'arena' ? '公开擂台' : card.kind === 'blind' ? '同题盲战' : '好友破局', left, top, width)
     },
   }]
+  rows.push({
+    height: 100,
+    draw(view, left, top, width) {
+      codeCard(view, card.code, left, top, width)
+    },
+  })
   details.forEach(line => rows.push({
     height: 24,
     draw(view, left, top, width) {
