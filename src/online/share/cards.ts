@@ -1,18 +1,14 @@
-import type { View } from '../../ui/kit.js'
 import type { Modal, ModalRow } from '../../ui/modal.js'
 import type { Challenge } from '../protocol.js'
 import { cardLines } from '../screens/labels.js'
-import { codeCard, drawAnimalCard, lineupCards, sectionTitle } from './card-art.js'
+import { arenaCode, arenaRows, codeCard, sectionTitle } from './card-art.js'
 
-type Action = { label: string; run: () => void }
-
-function detailRows(card: Challenge): ModalRow[] {
-  const lines = cardLines(card)
-  const details = card.kind === 'arena' ? [lines[1], ...lines.slice(3)] : lines.slice(1)
+function detailRows(card: Exclude<Challenge, { kind: 'arena' }>): ModalRow[] {
+  const details = cardLines(card).slice(1)
   const rows: ModalRow[] = [{
     height: 36,
     draw(view, left, top, width) {
-      sectionTitle(view, card.kind === 'arena' ? '公开擂台' : card.kind === 'blind' ? '同题盲战' : '好友破局', left, top, width)
+      sectionTitle(view, card.kind === 'blind' ? '同题盲战' : '好友破局', left, top, width)
     },
   }]
   rows.push({
@@ -30,24 +26,9 @@ function detailRows(card: Challenge): ModalRow[] {
   return rows
 }
 
-function offerActions(card: Challenge, resume: () => void, enter: () => void): Action[] {
-  const actions: Action[] = [{ label: '返回大厅', run: resume }]
-  if (card.kind === 'arena') actions.unshift({ label: '报名攻擂', run: enter })
-  else if (card.kind === 'blind') actions.unshift({ label: '开始盲战', run: enter })
-  else actions.unshift({ label: '开始破局', run: enter })
-  return actions
-}
-
 export function showOffer(modal: Modal, card: Challenge, resume: () => void, enter: () => void): void {
   const rows: ModalRow[] = [
-    ...detailRows(card),
-    ...(card.kind === 'arena' ? [{
-      height: 632,
-      draw(view: View, left: number, top: number, width: number) {
-        drawAnimalCard(view, card.star, left, top, width)
-        lineupCards(view, card.team, left, top + 136, width)
-      },
-    }] : []),
+    ...(card.kind === 'arena' ? arenaRows(card) : detailRows(card)),
     {
       height: 24,
       draw(view, left, top, width) {
@@ -55,17 +36,23 @@ export function showOffer(modal: Modal, card: Challenge, resume: () => void, ent
         view.text(text, left + width / 2, top + 12, 14, '#216240', width)
       },
     },
-    {
-      height: 54,
-      draw(view, left, top, width) {
-        const actions = offerActions(card, resume, enter)
-        const span = (width - 10) / 2
-        view.button(actions[1]!.label, left, top + 5, span, 44, actions[1]!.run)
-        view.button(actions[0]!.label, left + span + 10, top + 5, span, 44, actions[0]!.run, '#ffe6ad')
-      },
-    },
   ]
-  modal.showRows(card.kind === 'arena' ? '公开擂台' : card.kind === 'blind' ? '同题盲战' : '好友破局', rows)
+  if (card.kind === 'arena') {
+    modal.showRows('公开擂台', rows, {
+      fixedRows: [arenaCode(card.code)],
+      actions: [{ label: '返回大厅', run: resume }, { label: '报名攻擂', run: enter }],
+    })
+    return
+  }
+  rows.push({
+    height: 54,
+    draw(view, left, top, width) {
+      const span = (width - 10) / 2
+      view.button('返回大厅', left, top + 5, span, 44, resume)
+      view.button(card.kind === 'blind' ? '开始盲战' : '开始破局', left + span + 10, top + 5, span, 44, enter, '#ffe6ad')
+    },
+  })
+  modal.showRows(card.kind === 'blind' ? '同题盲战' : '好友破局', rows)
 }
 
 export function showFriends(
