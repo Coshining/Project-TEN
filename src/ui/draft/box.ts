@@ -6,6 +6,9 @@ import type { Modal } from '../modal.js'
 const ink = '#48291c'
 const vanilla = '#fff8da'
 const gold = '#ffcf42'
+const boxSize = 184
+const boxY = 40
+const jump = 18
 
 const cast: [Species, number, number, number][] = [
   ['狼', -111, -44, 90], ['兔', -40, -74, 90],
@@ -69,7 +72,16 @@ function showcase(ctx: CanvasRenderingContext2D, time: number): void {
   for (const [kind, centerX, centerY, size] of cast) {
     drawCreature(ctx, kind, centerX, centerY, size)
   }
-  drawBox(ctx, 0, 35, 176, time)
+  const lift = jump * Math.max(0, Math.sin(time / 195))
+  ctx.save()
+  ctx.translate(0, boxY + 79)
+  ctx.scale(1 - lift / 75, 0.18)
+  ctx.fillStyle = 'rgba(90,48,17,0.26)'
+  ctx.beginPath()
+  ctx.arc(0, 0, 67, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+  drawBox(ctx, 0, boxY - lift, boxSize, time)
   const pulse = Math.sin(time / 300) * 2
   glint(ctx, -91, 5, 12 + pulse)
   glint(ctx, 89, -2, 10 - pulse)
@@ -91,14 +103,14 @@ export function instructions(modal: Modal): void {
   ])
 }
 
-export function drawBoxScreen(view: View, time: number, open: () => void): void {
+export function drawBoxScreen(view: View, time: number, open: () => void, party = false): void {
   const { ctx, width, top, bottom } = view
   const center = width / 2
   const start = top + 48
   const space = bottom - 64 - start
-  const scale = Math.min(1, (space - 100) / 370)
-  const gap = (space - 100 - 370 * scale) / 3
-  const middle = start + gap * 2 + 235 * scale
+  const scale = Math.min(1, (space - 70) / 384)
+  const gap = (space - 70 - 384 * scale) / 3
+  const middle = start + gap * 2 + 246 * scale
   ctx.save()
   ctx.translate(center, start + gap + 44 * scale)
   ctx.scale(scale, scale)
@@ -109,9 +121,12 @@ export function drawBoxScreen(view: View, time: number, open: () => void): void 
   ctx.scale(scale, scale)
   showcase(ctx, time)
   ctx.restore()
-  view.hit(center - 88 * scale, middle - 53 * scale, 176 * scale, 176 * scale, open)
-
-  const controls = bottom - 64 - 92
-  view.button('点击开箱', center - 110, controls, 220, 54, open)
-  view.text('点队员融合，点加入组队', center, controls + 76, 16, ink)
+  const size = boxSize * scale
+  view.hit(center - size / 2, middle + (boxY - jump) * scale - size / 2, size, size + jump * scale, () => {
+    view.guardTransition()
+    open()
+  })
+  const hint = middle + 138 * scale + 16
+  view.text(party ? '轻点宝箱，再招募五只' : '轻点宝箱，迎接第一只', center, hint, 21, ink)
+  view.text(party ? '十五只狂欢 · 保留原阵容和普通进度' : '点队员融合，点加入组队', center, hint + 30, 16, ink)
 }
