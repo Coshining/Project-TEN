@@ -105,18 +105,20 @@ function challenges(view: View, pen: Brush, top: number, height: number, actions
 function shortcuts(view: View, pen: Brush, top: number, height: number, actions: HomeActions): void {
   const middle = top + height / 2 - 3
   const center = view.width / 2
-  pen.layer(center, middle, 1, () => plaque(pen, 336, height, paper, 23))
+  const width = 336
+  const itemWidth = width / 4
+  pen.layer(center, middle, 1, () => plaque(pen, width, height, paper, 23))
   const item = (index: number, icon: Painter, label: string, run: Action) => {
-    const horizontal = center + (index - 2) * 65
+    const horizontal = center + (index - 1.5) * itemWidth
     const scale = Math.min(1.13, (height - 36) / 40)
-    pen.layer(horizontal, middle - 9, scale, icon, scale, (index - 2) * 0.04)
+    pen.layer(horizontal, middle - 9, scale, icon, scale, (index - 1.5) * 0.04)
     view.text(label, horizontal, middle + height / 2 - 17, 15, ink)
-    view.hit(horizontal - 32, top, 64, height, run)
+    view.hit(horizontal - itemWidth / 2, top, itemWidth, height, run)
   }
-  item(1, cottage, '动物村', actions.village)
-  item(2, trophy, '战绩', actions.history)
-  item(3, help, '玩法', actions.help)
-  item(4, menu, '更多', actions.menu)
+  item(0, cottage, '动物村', actions.village)
+  item(1, trophy, '战绩', actions.history)
+  item(2, help, '玩法', actions.help)
+  item(3, menu, '更多', actions.menu)
 }
 
 function supplies(view: View, pen: Brush, middle: number, collection: Collection): void {
