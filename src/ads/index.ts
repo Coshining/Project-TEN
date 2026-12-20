@@ -6,9 +6,9 @@ import type { Modal } from '../ui/modal.js'
 import { Claims } from './queue.js'
 import { adUnitId, configured, RewardedVideo } from './wechat.js'
 
-type Offer = { runId: string; kind: VideoKind; ready: boolean; retryAt: number }
+type Offer = { runId: string; kind: VideoKind; action?: 'watch' | 'enter'; retryAt: number }
 export type RewardAction = { label: string; badge: '补领' | '狂欢' | '翻倍' | '测试'; run: () => void }
-type Button = Omit<RewardAction, 'run'> & { run: () => Promise<void> }
+type RewardMenu = { party?: RewardAction; more?: RewardAction }
 
 export class Ads {
   private readonly claims = new Claims()
@@ -34,8 +34,14 @@ export class Ads {
         offer.retryAt = Date.now() + 5000
         return
       }
-      if (ledger.party && !ledger.partyStarted) this.claims.rememberParty(runId)
-      offer.ready = videoEnabled === true && !ledger[kind]
+      if (ledger.partyStarted && this.claims.party === runId) this.claims.consumed(runId)
+      if (ledger.party && !ledger.partyStarted) {
+        this.claims.rememberParty(runId)
+        if (kind === 'party') offer.action = 'enter'
+      }
+      if (videoEnabled === true && !ledger[kind]) {
+        offer.action = 'watch'
+      }
     } catch {
       offer.retryAt = Date.now() + 15000
     }
@@ -72,6 +78,7 @@ export class Ads {
       return
     }
     const claim = this.claims.enqueue(game, ticket)
+    if (this.offer?.runId === runId) this.offer.action = undefined
     await this.confirm(claim)
   }
 
@@ -112,6 +119,7 @@ export class Ads {
       throw new Error('云端未确认狂欢阵容。')
     }
     this.claims.consumed(runId)
+    if (this.offer?.runId === runId) this.offer = undefined
     this.launch(partyEntry)
   }
 
@@ -128,26 +136,34 @@ export class Ads {
     }
   }
 
-  private button(game: Game, won: boolean): Button | undefined {
+  private queued(runId: string): RewardAction | undefined {
     const claim = this.claims.next
     if (claim) {
+      const source = claim.runId === runId ? '本局' : '旧局'
       const label = claim.kind === 'party' ? '补领狂欢资格' : '补领双倍材料'
-      return { label, badge: '补领', run: () => this.confirm(claim) }
+      return { label: `${source}·${label}`, badge: '补领', run: () => void this.perform(() => this.confirm(claim)) }
     }
     const party = this.claims.party
-    if (party) return { label: '进入狂欢 · 再发五只', badge: '狂欢', run: () => this.enter(party) }
-    if (!this.video.ready()) return
-    const kind = won ? 'party' : 'double'
-    if (this.offer?.runId !== game.id || this.offer.kind !== kind) {
-      this.offer = { runId: game.id, kind, ready: false, retryAt: 0 }
+    if (party && party !== runId) {
+      return { label: '进入旧局狂欢', badge: '狂欢', run: () => void this.perform(() => this.enter(party)) }
     }
-    if (Date.now() >= this.offer.retryAt) void this.inspect(this.offer)
-    if (!this.offer.ready) return
-    const label = won ? '看视频 · 狂欢再发五只' : '看视频 · 材料翻倍'
-    return { label, badge: won ? '狂欢' : '翻倍', run: () => this.prepare(game, kind) }
   }
 
-  update(game: Game, won: boolean): RewardAction | undefined {
+  private current(game: Game, won: boolean): RewardAction | undefined {
+    const kind = won ? 'party' : 'double'
+    if (this.offer?.runId !== game.id || this.offer.kind !== kind) {
+      this.offer = { runId: game.id, kind, retryAt: 0 }
+    }
+    if (Date.now() >= this.offer.retryAt) void this.inspect(this.offer)
+    if (won && this.offer.action === 'enter') {
+      return { label: '进入狂欢', badge: '狂欢', run: () => void this.perform(() => this.enter(game.id)) }
+    }
+    if (this.offer.action !== 'watch' || this.claims.next?.runId === game.id || !this.video.ready()) return
+    const label = won ? '看视频·狂欢' : '看视频 · 材料翻倍'
+    return { label, badge: won ? '狂欢' : '翻倍', run: () => void this.perform(() => this.prepare(game, kind)) }
+  }
+
+  update(game: Game, won: boolean): RewardMenu | undefined {
     if (!enabled || !configured || game.mode !== mode || game.phase !== 'result' || game.tutorial) return
     if (!this.claims.restore() || this.busy) return
     if (this.prepared && this.modal.visible) return
@@ -157,8 +173,8 @@ export class Ads {
       this.modal.show(this.notice.title, [this.notice.message])
       this.notice = undefined
     }
-    const button = this.button(game, won)
-    if (!button) return
-    return { label: button.label, badge: button.badge, run: () => void this.perform(button.run) }
+    const more = this.queued(game.id)
+    const current = won || !more ? this.current(game, won) : undefined
+    return won ? { party: current, more } : { more: more ?? current }
   }
 }

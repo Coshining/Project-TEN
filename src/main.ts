@@ -79,7 +79,9 @@ function resultMenu(): EndMenu {
       menu.reward = { label: '广告测试', badge: '测试', run: navigation.previewAds }
     }
   } else if (!game.tutorial && cloudEnabled && ready && !party.phase) {
-    menu.reward = ads.update(game, won)
+    const rewards = ads.update(game, won)
+    menu.party = rewards?.party
+    menu.reward = rewards?.more
   }
   return menu
 }
