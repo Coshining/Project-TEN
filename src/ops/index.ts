@@ -1,7 +1,11 @@
 import { version, type Game } from '../game/rules.js'
 import { report } from './reporter.js'
 
-export function track(action: string, runId: string, mode: string): void {
+type TrackAction =
+  | '视频展示' | '视频关闭' | '狂欢资格到账'
+  | '每日进入' | '每日确认' | '挑战进入' | '挑战完成' | '结算' | '分享发起'
+
+export function track(action: TrackAction, runId: string, mode: string): void {
   report(action, runId, mode, version, 0)
 }
 
