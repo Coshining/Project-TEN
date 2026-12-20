@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { emptyCollection, village } from '../../src/collection/catalog.js'
+import { economy, emptyCollection, village } from '../../src/collection/catalog.js'
+import { freeRewards } from '../../src/collection/protocol.js'
 import type {
   Collection, ProfileRequest, ProfileResponse, RewardRequest, RewardResponse, RunLedger, VideoClaim, VideoTicket,
 } from '../../src/collection/protocol.js'
@@ -61,6 +62,14 @@ async function reward(store: RewardStore, game: Game, request: RewardRequest): P
   const record = store.ledger(game.id)
   const ledger = await record.read() ?? emptyLedger(game.id)
   const collection = await store.collection.read() ?? emptyCollection()
+  if (freeRewards && request.kind === 'double' && !request.receipt) {
+    requireThat(ledger.runId === game.id && ledger.base, 'FORBIDDEN', '请先领取本局基础材料')
+    if (ledger.double) return { runId: game.id, granted: false, materials: collection.materials }
+    const materials = collection.materials + economy.base
+    await store.collection.write({ ...collection, materials })
+    await record.write({ ...ledger, double: true })
+    return { runId: game.id, granted: true, materials }
+  }
   const verified = request.kind === 'base' ? undefined : await confirm(store, request, ledger)
   const grant = grantReward({ collection, ledger }, game, request, verified)
   requireThat(grant, 'FORBIDDEN', '本局不符合奖励条件')
@@ -75,8 +84,9 @@ async function profile(
   store: RewardStore, collection: Collection, request: ProfileRequest, game?: Game,
 ): Promise<ProfileResponse> {
   const ledger = request.runId ? await store.ledger(request.runId).read() ?? null : null
-  const response: ProfileResponse = { collection, ledger, videoEnabled: Boolean(adUnit()) && !game?.tutorial }
+  const response: ProfileResponse = { collection, ledger, videoEnabled: !freeRewards && Boolean(adUnit()) && !game?.tutorial }
   if (request.prepare) {
+    requireThat(!freeRewards, 'UNAVAILABLE', '奖励已免费开放，请更新游戏后直接领取')
     requireThat(game && ledger, 'FORBIDDEN', '请先领取本局基础材料')
     response.ticket = await prepare(store, ledger, game, request.prepare)
   }
@@ -107,7 +117,7 @@ export async function handleRewards(event: unknown, context: RewardContext): Pro
     if (request.action === 'profile') return profile(store, current, request, game)
     const collection = village(current, request.change)
     if (collection !== current) await store.collection.write(collection)
-    return { collection, ledger: null, videoEnabled: Boolean(adUnit()) }
+    return { collection, ledger: null, videoEnabled: !freeRewards && Boolean(adUnit()) }
   })
   return { ok: true, data }
 }

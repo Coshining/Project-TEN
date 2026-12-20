@@ -1,6 +1,8 @@
 import type { Member, Species } from '../game/model.js'
 import type { RewardRequest, RewardResponse } from '../online/protocol.js'
 
+export const freeRewards = true
+
 export type { RewardRequest, RewardResponse } from '../online/protocol.js'
 export type RewardKind = RewardRequest['kind']
 export type VideoKind = Exclude<RewardKind, 'base'>

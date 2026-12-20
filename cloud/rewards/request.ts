@@ -1,4 +1,5 @@
 import { prices } from '../../src/collection/catalog.js'
+import { freeRewards } from '../../src/collection/protocol.js'
 import type { CollectionRequest, Decoration, Exhibit, ProfileRequest, VillageAction } from '../../src/collection/protocol.js'
 import { species } from '../../src/game/model.js'
 import { requireThat, runId } from '../core/check.js'
@@ -55,6 +56,9 @@ export function parseRequest(event: unknown): CollectionRequest {
   requireThat(kind === 'base' || kind === 'double' || kind === 'party', 'INVALID', '奖励类型无效')
   const id = runId(event.runId)
   if (kind === 'base') return { action, kind, runId: id }
+  if (freeRewards && kind === 'double' && !('receipt' in event) && !('isEnded' in event)) {
+    return { action, kind, runId: id }
+  }
   requireThat('isEnded' in event && event.isEnded === true, 'FORBIDDEN', '未确认视频完播')
   requireThat('receipt' in event && typeof event.receipt === 'string' && /^[a-f0-9]{48}$/.test(event.receipt),
     'INVALID', '完播凭据无效')
