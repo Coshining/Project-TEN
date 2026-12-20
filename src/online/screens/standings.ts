@@ -42,7 +42,7 @@ function drawRank(view: View, center: number, top: number, rank: number, tied: b
 function drawLife(ctx: CanvasRenderingContext2D, left: number, top: number, width: number, percent: number): void {
   const segments = 10
   const gap = 2
-  const step = (width + gap) / segments
+  const step = (width - 64 + gap) / segments
   const color = percent <= 20 ? '#cb5433' : percent <= 50 ? '#df8c21' : '#6a963c'
   ctx.save()
   ctx.fillStyle = ink
@@ -68,9 +68,15 @@ function drawLife(ctx: CanvasRenderingContext2D, left: number, top: number, widt
   ctx.restore()
 }
 
-function scoreRow(entry: Standing, tied: boolean, outside = false, select?: () => void): ModalRow {
+function scoreRow(modal: Modal, date: string, entry: Standing, tied: boolean, outside = false): ModalRow {
   const personal = outside || entry.mine
+  const { team } = entry
   const percent = remainingLife(entry)
+  const select = team?.length ? () => {
+    modal.showRows(`${date} · 第${entry.rank}名阵容`, [
+      notice(scoreLine(entry)), notice('按通关时的前后排顺序展示'), ...dailyTeamRows(team),
+    ], { actions: [{ label: '返回榜单', run: modal.bookmark() }] })
+  } : undefined
   return {
     height: 60,
     draw(view, left, top, width) {
@@ -91,6 +97,7 @@ function scoreRow(entry: Standing, tied: boolean, outside = false, select?: () =
       view.text(`${entry.seconds} 秒`, left + 104, top + 41, 17, ink, 72)
       view.text('剩余生命', left + 175, top + 19, 13, muted)
       drawLife(ctx, left + 149, top, width - 161, percent)
+      view.text(select ? '看阵容 ›' : '未留阵容', left + width - 39, top + 41, 13, select ? '#246348' : muted, 58)
       if (select) view.hit(left, top, width, 60, select)
     },
   }
@@ -105,40 +112,32 @@ function notice(text: string): ModalRow {
   }
 }
 
-function openTeam(modal: Modal, date: string, entry: Standing, back: () => void): void {
-  const rows = [notice(scoreLine(entry))]
-  if (entry.team?.length) {
-    rows.push(notice('按通关时的前后排顺序展示'), ...dailyTeamRows(entry.team))
-  } else {
-    rows.push(notice('该成绩来自旧记录，暂无通关阵容'))
-  }
-  modal.showRows(`${date} · 第${entry.rank}名阵容`, rows, {
-    actions: [{ label: '返回榜单', run: back }],
-  })
+function sameScore(entry: Standing, best: Standing): boolean {
+  return entry.seconds === best.seconds && entry.hp === best.hp && entry.maxHp === best.maxHp
 }
 
-function standingRows({ leaders, best }: DailyBoard, select: (entry: Standing) => void): ModalRow[] {
+function standingRows(modal: Modal, { date, leaders, best }: DailyBoard): ModalRow[] {
   const rows: ModalRow[] = []
-  const onBoard = leaders.some(entry => entry.mine)
-  const outside = onBoard ? null : best
+  const mine = leaders.find(entry => entry.mine)
+  const outside = best && (!mine || !sameScore(mine, best)) ? best : null
   if (outside) {
-    rows.push(scoreRow(outside, leaders.some(entry => entry.rank === outside.rank), true, () => select(outside)))
-  } else if (!onBoard) {
+    rows.push(scoreRow(modal, date, outside, leaders.some(entry => entry.rank === outside.rank), true))
+  } else if (!mine) {
     rows.push(notice('尚无个人通关记录'))
   }
   if (!leaders.length) rows.push(notice('尚无人通关'))
   leaders.forEach((entry, index) => {
     const tied = entry.rank === leaders[index - 1]?.rank || entry.rank === leaders[index + 1]?.rank ||
       entry.rank === outside?.rank
-    rows.push(scoreRow(entry, tied, false, () => select(entry)))
+    const row = entry === mine && !outside && !entry.team?.length && best?.team?.length
+      ? { ...entry, team: best.team } : entry
+    rows.push(scoreRow(modal, date, row, tied))
   })
   return rows
 }
 
 export function showStandings(modal: Modal, board: DailyBoard): void {
-  const back = (): void => showStandings(modal, board)
-  const rows = standingRows(board, entry => openTeam(modal, board.date, entry, back))
-  modal.showRows(`${board.date} 榜单`, [notice('点击成绩查看最佳通关阵容'), ...rows])
+  modal.showRows(`${board.date} 榜单`, standingRows(modal, board))
 }
 
 export function showDaily(modal: Modal, config: DailyConfig, start: () => void): void {
@@ -156,9 +155,9 @@ export function showDaily(modal: Modal, config: DailyConfig, start: () => void):
     },
   ]
   function render(): void {
-    const rows = [notice('今日榜单 · 点击成绩查看最佳通关阵容')]
+    const rows = [notice('今日榜单')]
     if (board) {
-      rows.push(...standingRows(board, entry => openTeam(modal, config.date, entry, render)))
+      rows.push(...standingRows(modal, board))
     } else {
       rows.push(notice(failed ? '榜单暂不可用，仍可挑战' : '榜单加载中，可以先开局'))
     }
