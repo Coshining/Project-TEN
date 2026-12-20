@@ -1,5 +1,5 @@
 import { Ads } from './ads/index.js'
-import { adPreview } from './ads/preview.js'
+import { adPreview, partyPreview } from './ads/preview.js'
 import { drawMeadow } from './art/index.js'
 import { AudioBus } from './audio/index.js'
 import { wechat } from './audio/wechat.js'
@@ -48,18 +48,38 @@ const destinations = [{ label: '动物村', run: () => {
 } }]
 if (cloudEnabled) destinations.push({ label: '联网菜单', run: () => online.menu() })
 
+function existingParty(): void {
+  modal.show('已有狂欢进度', ['不会替换已有队伍。退出已有狂欢后，才能用本局阵容开始新测试。'], [
+    { label: '继续已有狂欢', run: () => {
+      modal.close()
+      navigation.actions.play()
+    } },
+    { label: '退出已有狂欢', run: party.confirmExit },
+  ])
+}
+
 function resultMenu(): EndMenu {
   const { game, history } = session
   if (online.competitive || session.phase !== 'result') return {}
+  const won = history[history.length - 1].battle.result === '胜利'
   const ready = village.ready(game)
   const menu: EndMenu = { destinations }
+  if (cloudEnabled) {
+    menu.share = () => online.shareResult()
+    if (won) menu.board = () => online.victoryBoard()
+  }
   if (!ready) menu.hint = '基础材料尚未确认，可到动物村查看同步状态。'
   else if (village.snapshot) menu.hint = `动物村现有 ${village.snapshot.materials} 份材料。`
-  if (game.tutorial) return menu
   if (adPreview) {
-    menu.reward = { label: '广告测试', badge: '测试', run: navigation.previewAds }
-  } else if (cloudEnabled && ready && !party.phase) {
-    menu.reward = ads.update(game, history[history.length - 1].battle.result === '胜利')
+    if (won) {
+      menu.party = party.phase ? { label: '已有狂欢', run: existingParty }
+        : partyPreview(modal, game, navigation.startParty)
+    }
+    if (!game.tutorial && !party.phase) {
+      menu.reward = { label: '广告测试', badge: '测试', run: navigation.previewAds }
+    }
+  } else if (!game.tutorial && cloudEnabled && ready && !party.phase) {
+    menu.reward = ads.update(game, won)
   }
   return menu
 }
