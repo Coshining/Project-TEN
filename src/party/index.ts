@@ -58,7 +58,7 @@ export class Party {
       if (this.state?.phase !== 'battle' || this.state.playback !== playback) return
       this.state = { phase: 'result', round, battle }
       this.audio.scene('draft')
-      this.audio.play(battle.result === '胜利' ? 'win' : 'lose')
+      if (battle.result !== '平局') this.audio.play(battle.result === '胜利' ? 'win' : 'lose')
     })
     this.state = { phase: 'battle', playback }
     this.audio.scene('boss')
@@ -91,7 +91,7 @@ export class Party {
       })
     } else if (current.phase === 'result') {
       const report = () => this.modal.show('狂欢战报', reportLines(current.battle))
-      settlement(view, current.round, current.battle, report, this.exit)
+      settlement(view, current.round, current.battle, reducedMotion ? 0 : timeMs, report, this.exit)
     }
     return true
   }

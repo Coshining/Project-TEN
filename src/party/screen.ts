@@ -2,6 +2,7 @@ import { drawBoss, drawCreature } from '../art/index.js'
 import { rulesV1 } from '../combat/rules.js'
 import type { Battle } from '../combat/types.js'
 import { innateNames, preview } from '../game/growth.js'
+import { drawResultBanner } from '../ui/end/team.js'
 import type { View } from '../ui/kit.js'
 import { lion, total, type Round } from './round.js'
 
@@ -64,21 +65,35 @@ export function draft(view: View, round: Round, actions: DraftActions): void {
   view.text('不影响十只成绩', width - 86, bottom - 23, 13)
 }
 
-export function settlement(view: View, round: Round, battle: Battle, report: () => void, exit: () => void): void {
+export function settlement(
+  view: View, round: Round, battle: Battle, time: number, report: () => void, exit: () => void,
+): void {
   const top = view.top + 52
   const { width, bottom } = view
+  const rows = Math.ceil(round.team.length / 5)
+  const compact = bottom - top < 250 + rows * 76
+  const header = compact ? 76 : 94
+  const teamBottom = bottom - 90
+  const banner = Math.max(90, Math.min(174, teamBottom - top - header - rows * 82))
+  const stats = top + banner
   const final = battle.frames[battle.frames.length - 1]!
   const remaining = final.units.find(unit => unit.side === 'enemy')!.hp
   const damage = battle.damages.reduce((sum, entry) => sum + entry.damage, 0)
-  const cleared = battle.result === '胜利'
-  view.panel(12, top, width - 24, 106, cleared ? '#fff1aa' : '#fff3d8')
-  drawBoss(view.ctx, lion.name, 66, top + 53, 89)
-  view.text(`狂欢${battle.result}`, 226, top + 23, 22, cleared ? '#9b4119' : '#66362a')
-  view.text(`${lion.name}  剩余生命 ${remaining}`, 226, top + 53, 15)
-  view.text(`用时 ${final.time} 秒 · 实伤 ${damage}`, 226, top + 80, 15)
-  view.text(`十五只最终阵容 · ${round.team.length} 名队员`, width / 2, top + 126, 16)
-  roster(view, round, top + 144, bottom - 105)
-  view.text('本局仅供娱乐，不改变正式成绩和排名', width / 2, bottom - 84, 14)
+  const won = battle.result === '平局' ? null : battle.result === '胜利'
+  const timeout = battle.result === '未通关'
+  const title = timeout ? '狂欢超时' : `狂欢${battle.result}`
+  drawResultBanner(view, title, won, top, stats, time)
+
+  const height = header - 28
+  const middle = stats + height / 2 + 2
+  view.panel(12, stats + 2, width - 24, height, '#fff3d8', 16)
+  drawBoss(view.ctx, lion.name, 50, middle, height - 4)
+  view.text(`${lion.name} · 剩余生命 ${remaining}`, 210, middle - 10, 15, undefined, 243)
+  view.text(`用时 ${final.time} 秒 · 实伤 ${damage}`, 210, middle + 11, 14, '#774121', 243)
+  view.text(`十五只最终阵容 · ${round.team.length} 名队员`, width / 2, stats + header - 12, 15)
+  roster(view, round, stats + header, teamBottom)
+  const advice = timeout ? '看看伤害排行，下次试着强化主攻队员' : '下次试着给前排多融合一次，提升生命'
+  view.text(won ? '狂欢不计入正式成绩和排名' : advice, width / 2, bottom - 75, 15, '#48291c', width - 24)
   view.button('查看战报', 16, bottom - 60, 138, 50, report, '#fff3c6')
   view.button('退出狂欢', 166, bottom - 60, width - 182, 50, exit)
 }
