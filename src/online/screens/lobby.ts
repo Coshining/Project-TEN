@@ -112,7 +112,6 @@ export class Lobby {
       : ['收到好友邀请？输入短码即可查看。']
     const game = this.session.game
     actions.push(
-      { label: '每日十只', run: () => this.daily() },
       { label: '输入短码', run: () => this.inputCode(() => this.show(ticket)) },
       { label: '对战记录', run: () => this.records() },
     )
