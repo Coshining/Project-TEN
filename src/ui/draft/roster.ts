@@ -17,6 +17,13 @@ type Roster = {
 const detailOffset = 18
 const detailHeight = 44
 const fusionOffset = detailOffset + detailHeight + 5
+const columnsPerRow = 5
+const minimumRowHeight = 136
+const offsets = new WeakMap<Member[], number>()
+
+export function rosterSpace(team: Member[]): number {
+  return Math.max(2, Math.ceil(team.length / columnsPerRow)) * minimumRowHeight
+}
 
 function drawLevel(view: View, member: Member, slot: Slot, inspect: () => void): void {
   const { center, top, width } = slot
@@ -61,23 +68,45 @@ function drawFusion(view: View, member: Member, slot: Slot, roster: Roster): voi
     { scope: roster.team, id: member.id })
 }
 
-export function drawRoster(view: View, modal: Modal, roster: Roster): void {
+function drawRows(view: View, modal: Modal, roster: Roster, rows: number): void {
   const { team, material, top, bottom } = roster
-  const rows = Math.ceil(team.length / 5)
-  const columns = Math.min(5, team.length)
+  const columns = Math.min(columnsPerRow, team.length)
   const stride = Math.min((view.width - 10) / columns, columns === 1 ? 184 : 150)
   const width = stride - 7
   const space = bottom - top
   const height = Math.min(space / rows, width + (width < 82 ? 86 : 94))
   const gap = (space - rows * height) / (rows + 1)
   team.forEach((member, index) => {
-    const row = Math.floor(index / 5)
-    const count = Math.min(5, team.length - 5 * row)
-    const center = view.width / 2 + (index % 5 - (count - 1) / 2) * stride
+    const row = Math.floor(index / columnsPerRow)
+    const count = Math.min(columnsPerRow, team.length - columnsPerRow * row)
+    const center = view.width / 2 + (index % columnsPerRow - (count - 1) / 2) * stride
     const slot = { center, top: top + gap + (height + gap) * row, width, height }
     const phrase = tags(member, width)
     view.text(phrase, center, slot.top + 10, width < 82 ? 12 : 14, '#3e3219', width - 2)
     drawLevel(view, member, slot, () => showProfile(modal, member, material))
     drawFusion(view, member, slot, roster)
   })
+}
+
+export function drawRoster(view: View, modal: Modal, roster: Roster): void {
+  const { team, top, bottom } = roster
+  const rows = Math.ceil(team.length / columnsPerRow)
+  const space = bottom - top
+  const overflow = rows * minimumRowHeight - space
+  if (rows <= 2 || overflow <= 0) return drawRows(view, modal, roster, rows)
+
+  const { ctx, width } = view
+  const getOffset = () => Math.min(overflow, offsets.get(team) ?? 0)
+  const offset = getOffset()
+  view.scroll(0, top, width, space, overflow, getOffset, value => offsets.set(team, value))
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(0, top, width, space)
+  ctx.clip()
+  view.clipHits(0, top, width, space, () => {
+    drawRows(view, modal, { ...roster, top: top - offset, bottom: bottom + overflow - offset }, rows)
+  })
+  const thumb = space * space / (space + overflow)
+  view.panel(width - 6, top + offset / overflow * (space - thumb), 4, thumb, '#ffcf42', 2)
+  ctx.restore()
 }

@@ -8,7 +8,7 @@ import type { View } from '../kit.js'
 import type { Modal } from '../modal.js'
 import { showEnemyProfile } from './profile.js'
 import { drawProgress, type Progress } from './progress.js'
-import { drawRoster } from './roster.js'
+import { drawRoster, rosterSpace } from './roster.js'
 
 export { drawBoxScreen } from './box.js'
 
@@ -59,7 +59,7 @@ export function drawDraftView(view: View, modal: Modal, draft: Draft): void {
   const start = view.top + 50
   const available = view.bottom - start
   const header = 98
-  const footer = Math.max(124, Math.min(158, available - header - 272))
+  const footer = Math.max(124, Math.min(158, available - header - rosterSpace(draft.team)))
   const top = start + header
   const bottom = view.bottom - footer
   drawProgress(view, draft, start, header)
