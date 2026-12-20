@@ -53,7 +53,13 @@ export async function create(store: Store, request: TenRequest<'create'>): Promi
   requireThat(kind !== 'rescue' || battle.result !== '胜利', 'FORBIDDEN', '只有未通关的普通冒险可以求助')
   const key = store.personal(`${game.id}:${kind}`)
   const previous = await store.read('published', key)
-  if (previous) return lookup(store, previous.id)
+  if (previous) {
+    const active = await store.read('challenge', previous.id)
+    if (active && active.owner === store.owner && active.game.id === game.id &&
+      active.card.kind === kind && active.card.version === version && active.card.expiresAt > store.now) {
+      return active.card
+    }
+  }
   const id = randomBytes(16).toString('hex').toUpperCase()
   const code = randomBytes(4).toString('hex').toUpperCase()
   requireThat(!await store.read('code', code) && !await store.read('challenge', id), 'CONFLICT', '生成编号冲突，请重试')
