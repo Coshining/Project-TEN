@@ -49,10 +49,26 @@ const restored = await store.read('score', bestKey)
 console.log('retry team:', restored?.team?.length ?? 0)
 assert(restored?.team?.length, 'missing team after tied retry')
 assert.deepEqual(restored, { ...legacy, team })
+assert.equal(first.progress, 'improved')
+assert.equal(retry.progress, 'tied')
 const before = writes
 await submitDaily(store, game)
 assert.equal(writes, before)
 console.log('PASS tied retry + idempotence')
+await store.write('score', bestKey, legacy)
+assert.equal((await submitDaily(store, await play('tie', targets))).progress, 'tied')
+assert.deepEqual(await store.read('score', bestKey), restored)
+const better = { ...legacy, seconds: 14, order: legacy.order - 4e9 }
+await store.write('score', bestKey, better)
+assert.equal((await submitDaily(store, await play('lower', targets))).progress, 'kept')
+assert.deepEqual(await store.read('score', bestKey), better)
+const lost = await play('lost', [0, 1, 1, 0, 1, 0, 6, 4, 4, 6])
+assert.equal((await submitDaily(store, lost)).progress, undefined)
+assert.deepEqual(await store.read('score', bestKey), better)
+await store.write('score', bestKey, { ...legacy, seconds: 16, order: legacy.order + 4e9 })
+assert.equal((await submitDaily(store, await play('higher', targets))).progress, 'improved')
+assert.deepEqual(await store.read('score', bestKey), restored)
+console.log('PASS improved / tied / kept / loss')
 '@
 
 Push-Location -LiteralPath $root

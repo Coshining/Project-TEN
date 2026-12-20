@@ -1,6 +1,6 @@
 import type { Battle } from '../src/combat/types.js'
 import { version, type Game } from '../src/game/rules.js'
-import type { DailyBoard, DailyConfig, Score, Standing, TenRequest } from '../src/online/protocol.js'
+import type { DailyBoard, DailyConfig, DailyResult, Score, Standing, TenRequest } from '../src/online/protocol.js'
 import { completed, extendsGame, requireThat, runId } from './core/check.js'
 import { atomic, digest, leaders, type Ranking, type Store } from './core/store.js'
 
@@ -53,6 +53,31 @@ function snapshot(team: Game['team']): Game['team'] {
   return team.map(member => ({ ...member, traits: { ...member.traits } }))
 }
 
+function scoreOrder(score: Score): number {
+  return Math.round((score.seconds * 4 - score.hp / score.maxHp) * 1e9)
+}
+
+function matches(entry: Ranking, score: Score): boolean {
+  return entry.seconds === score.seconds && entry.hp === score.hp && entry.maxHp === score.maxHp &&
+    entry.order === scoreOrder(score)
+}
+
+async function recordBest(store: Store, date: string, score: Score, game: Game): Promise<DailyResult['progress']> {
+  const board = boardKey(date)
+  const key = store.personal(board)
+  const best = await store.read('score', key)
+  const order = scoreOrder(score)
+  if (!best || order < best.order) {
+    await store.write('score', key, { ...score, board, owner: store.owner, order, team: snapshot(game.team) })
+    return 'improved'
+  }
+  if (order > best.order) return 'kept'
+  if (!best.team?.length && matches(best, score)) {
+    await store.write('score', key, { ...best, team: snapshot(game.team) })
+  }
+  return 'tied'
+}
+
 export async function submitDaily(store: Store, input: Game) {
   const { game, battle } = completed(input)
   const key = store.personal(game.id)
@@ -60,25 +85,14 @@ export async function submitDaily(store: Store, input: Game) {
   requireThat(binding?.kind === 'daily', 'FORBIDDEN', '未报名该局每日十只')
   const { config } = binding
   requireThat(config.version === game.version && config.seed === game.seed, 'CONFLICT', '与报名题目不一致')
-  const score = measure(battle)
-  const cleared = battle.result === '胜利'
   if (binding.game) {
     requireThat(extendsGame(game, binding.game), 'CONFLICT', '本局已提交其他选择')
-  } else {
-    if (cleared) {
-      const board = boardKey(config.date)
-      const bestKey = store.personal(board)
-      const best = await store.read('score', bestKey)
-      const order = Math.round((score.seconds * 4 - score.hp / score.maxHp) * 1e9)
-      if (!best || order < best.order) {
-        await store.write('score', bestKey, {
-          ...score, board, owner: store.owner, order, team: snapshot(game.team),
-        })
-      }
-    }
-    await store.write('run', key, { ...binding, game })
   }
-  return { date: config.date, cleared, score }
+  const score = measure(battle)
+  const cleared = battle.result === '胜利'
+  const progress = cleared ? await recordBest(store, config.date, score, game) : undefined
+  if (!binding.game) await store.write('run', key, { ...binding, game })
+  return { date: config.date, cleared, score, progress }
 }
 
 export async function ranking(owner: string, date: string, refresh = false): Promise<DailyBoard> {
