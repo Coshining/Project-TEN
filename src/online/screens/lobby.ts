@@ -13,6 +13,7 @@ import { showStandings } from './standings.js'
 
 type Actions = { label: string; run: () => void }[]
 type Navigation = {
+  competitive: () => boolean
   start: (runId: string, ticket: Ticket) => void
   leave: () => void
   replay: (result: DuelResult) => void
@@ -80,7 +81,8 @@ export class Lobby {
 
   readyForFinals(ticket: Ticket): boolean {
     const { game, phase } = this.session
-    return game.count === 10 && phase === (ticket.kind === 'daily' ? 'result' : 'battle')
+    const duel = ticket.kind === 'blind' || ticket.kind === 'arena'
+    return game.count === 10 && phase === (duel ? 'battle' : 'result')
   }
 
   private returnToOriginal(ticket: Ticket): void {
@@ -131,7 +133,7 @@ export class Lobby {
   friends(original: Game): void {
     this.cancel()
     const ready = original.phase === 'result'
-    this.modal.show('好友盲战与擂台', [
+    this.modal.show('好友挑战与破局', [
       '输入好友短码，或从微信分享卡片进入挑战。',
       ready ? '可用最近结算的普通阵容邀请好友。' : '普通冒险结算后可发起盲战或开设擂台。',
     ], [
@@ -216,12 +218,13 @@ export class Lobby {
     if (!enabled) return this.show()
     this.request(() => call<'lookup'>({ action: 'lookup', key }), card => {
       compatible(card)
+      if (card.kind === 'rescue' && !this.navigation.competitive()) return this.startRescue(card)
       this.offer(card)
     }, onError)
   }
 
   private offer(ticket: Ticket): void {
-    const title = ticket.kind === 'daily' ? '每日十只' : ticket.kind === 'blind' ? '好友盲战' : '公开守擂'
+    const title = { daily: '每日十只', blind: '好友盲战', arena: '公开守擂', rescue: '好友破局' }[ticket.kind]
     const lines = ticket.kind === 'daily' ? [ticket.config.date] : cardLines(ticket)
     lines.push('将保留普通冒险。进入后会替换当前竞技进度。')
     this.modal.show(title, lines, [
@@ -230,7 +233,18 @@ export class Lobby {
     ])
   }
 
+  startRescue(ticket: Extract<Challenge, { kind: 'rescue' }>): void {
+    try {
+      this.navigation.start(`rescue-${reserveRunId()}`, ticket)
+    } catch {
+      this.modal.show('无法开始破局', ['未能备份原局，请检查本地存储后重试。'], [
+        { label: '重试', run: () => this.startRescue(ticket) },
+      ])
+    }
+  }
+
   private bind(ticket: Ticket): void {
+    if (ticket.kind === 'rescue') return this.startRescue(ticket)
     const runId = reserveRunId()
     this.request(async (): Promise<Ticket> => {
       if (ticket.kind === 'daily') {

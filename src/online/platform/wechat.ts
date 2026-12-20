@@ -45,10 +45,13 @@ export function copyCode(code: string): Promise<void> {
   })
 }
 
+function shareTitle(card: Challenge): string {
+  if (card.kind === 'rescue') return '这关我没过！同样的十只动物，你能帮我打败首领吗？'
+  if (card.kind === 'blind') return '相同的十只动物，你会怎么分？来一场盲战！'
+  return `${card.star.form ?? card.star.kind} 已守擂 ${card.defenses} 次，来攻擂！`
+}
+
 export function share(card: Challenge): void {
   if (!wx.shareAppMessage) throw new Error('暂时无法分享卡片，请转告好友短码。')
-  const title = card.kind === 'blind'
-    ? '相同的十只动物，你会怎么分？来一场盲战！'
-    : `${card.star.form ?? card.star.kind} 已守擂 ${card.defenses} 次，来攻擂！`
-  wx.shareAppMessage({ title, query: `challengeId=${encodeURIComponent(card.id)}` })
+  wx.shareAppMessage({ title: shareTitle(card), query: `challengeId=${encodeURIComponent(card.id)}` })
 }

@@ -11,6 +11,7 @@ import { invitations, onBackground } from './platform/wechat.js'
 import type { DuelResult } from './protocol.js'
 import { Finals } from './screens/finals.js'
 import { Lobby } from './screens/lobby.js'
+import { drawRescue } from './screens/rescue.js'
 import { showVictoryBoard } from './victory/screen.js'
 
 export class Online {
@@ -32,6 +33,7 @@ export class Online {
   ) {
     this.currentId = session.game.id
     this.lobby = new Lobby(session, modal, this.sync, {
+      competitive: () => this.competitive,
       start: (runId, ticket) => this.start(runId, ticket),
       leave: () => this.leave(),
       replay: result => this.watch(result),
@@ -58,7 +60,10 @@ export class Online {
 
   private loadEntry(): void {
     try {
-      this.reset(readEntry(this.session.game))
+      const { game } = this.session
+      const entry = readEntry(game)
+      if (game.id.startsWith('rescue-') && entry?.ticket.kind !== 'rescue') throw new Error('破局备份缺失')
+      this.reset(entry)
     } catch {
       this.uncertain = this.session.game.start === '原班再试'
       if (this.uncertain) this.available()
@@ -96,6 +101,7 @@ export class Online {
       case 'daily': return '每日十只'
       case 'blind': return '好友盲战'
       case 'arena': return '擂台挑战'
+      case 'rescue': return '好友破局'
     }
   }
 
@@ -142,6 +148,7 @@ export class Online {
       this.reset()
       this.currentId = game.id
     }
+    if (this.uncertain) return
     if (this.entry) {
       this.fresh = true
       trackGame(game, this.entry.ticket.kind)
@@ -153,7 +160,9 @@ export class Online {
 
   readonly save = (game: Game): Promise<void> => {
     if (!enabled) return Promise.reject(new Error('云服务未启用，无法确认存档。'))
-    if (game.id === this.entry?.runId) return Promise.reject(new Error('竞技局不能保存为普通冒险。'))
+    if (game.id.startsWith('rescue-') || game.id === this.entry?.runId) {
+      return Promise.reject(new Error('竞技局不能保存为普通冒险。'))
+    }
     return this.sync.push(game)
   }
 
@@ -169,8 +178,20 @@ export class Online {
       this.reset()
       this.currentId = game.id
     }
+    if (this.uncertain) {
+      view.block()
+      view.button('检查竞技备份', 60, view.bottom - 80, view.width - 120, 52, () => this.available())
+      return true
+    }
     const ticket = this.entry?.ticket
-    if (!this.replay && ticket && !this.finals && this.lobby.readyForFinals(ticket)) {
+    if (!this.replay && ticket?.kind === 'rescue' && this.session.phase === 'result') {
+      drawRescue(view, this.session, this.modal, reducedMotion ? 0 : timeMs, {
+        retry: () => this.lobby.startRescue(ticket),
+        leave: () => this.leave(),
+      })
+      return true
+    }
+    if (!this.replay && ticket && ticket.kind !== 'rescue' && !this.finals && this.lobby.readyForFinals(ticket)) {
       this.finals = this.screen(() => this.leave())
       this.finals.confirm(game, ticket, this.fresh)
     }
@@ -203,7 +224,8 @@ export class Online {
     this.uncertain = false
     this.entry = entry
     if (!entry) this.resumeOriginal = undefined
-    this.session.duelRunId = entry && entry.ticket.kind !== 'daily' ? entry.runId : undefined
+    const kind = entry?.ticket.kind
+    this.session.duelRunId = kind === 'blind' || kind === 'arena' ? entry?.runId : undefined
   }
 
   private start(runId: string, ticket: Ticket): void {

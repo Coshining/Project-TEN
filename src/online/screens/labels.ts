@@ -8,6 +8,9 @@ export function roster(team: Member[]): string {
 
 export function cardLines(card: Challenge): string[] {
   const lines = [`挑战短码：${card.code}`]
+  if (card.kind === 'rescue') {
+    return [...lines, '重新分配好友的十只动物，挑战同一个首领。', '仅本地结算，不发材料、不计排名。']
+  }
   if (card.kind === 'blind') lines.push('同样的十只动物。双方完成分配后才揭晓对手阵容。')
   else lines.push(`擂主代表：${card.star.form ?? card.star.kind} · 守擂 ${card.defenses} 次`, roster(card.team))
   lines.push(duelRuleText)
