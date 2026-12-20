@@ -103,11 +103,11 @@ function scoreRow(modal: Modal, date: string, entry: Standing, tied: boolean, ou
   }
 }
 
-function notice(text: string): ModalRow {
+function notice(text: string | (() => string)): ModalRow {
   return {
     height: 38,
     draw(view, left, top, width) {
-      view.text(text, left + width / 2, top + 19, 15, muted, width)
+      view.text(typeof text === 'string' ? text : text(), left + width / 2, top + 19, 15, muted, width)
     },
   }
 }
@@ -136,15 +136,33 @@ function standingRows(modal: Modal, { date, leaders, best }: DailyBoard): ModalR
   return rows
 }
 
-export function showStandings(modal: Modal, board: DailyBoard): void {
-  modal.showRows(`${board.date} 榜单`, standingRows(modal, board))
+async function ranking({ date, version }: Pick<DailyBoard, 'date' | 'version'>): Promise<DailyBoard | undefined> {
+  try {
+    const board = await call<'ranking'>({ action: 'ranking', date })
+    return board.date === date && board.version === version && Array.isArray(board.leaders) ? board : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function showStandings(modal: Modal, board: DailyBoard, updated?: (latest: DailyBoard) => void): void {
+  const title = `${board.date} 榜单`
+  let pending = true
+  modal.showRows(title, standingRows(modal, board), {
+    fixedRows: [notice(() => pending && active() ? '正在更新榜单…' : '榜单未更新，显示上次结果')],
+  })
+  const active = modal.currentPage()
+  void ranking(board).then(latest => {
+    if (!active()) return
+    pending = false
+    if (!latest) return
+    updated?.(latest)
+    modal.showRows(title, standingRows(modal, latest))
+  })
 }
 
 export function showDaily(modal: Modal, config: DailyConfig, start: () => void): void {
   const lineupRow = dailyLineup(config)
-  let board: DailyBoard | undefined
-  let failed = false
-  let current: () => boolean = () => false
   const fixed: ModalRow[] = [
     {
       height: 202,
@@ -154,7 +172,7 @@ export function showDaily(modal: Modal, config: DailyConfig, start: () => void):
       },
     },
   ]
-  function render(): void {
+  function render(board?: DailyBoard, failed = false): void {
     const rows = [notice('今日榜单')]
     if (board) {
       rows.push(...standingRows(modal, board))
@@ -168,26 +186,12 @@ export function showDaily(modal: Modal, config: DailyConfig, start: () => void):
       ],
       fixedRows: fixed,
     })
-    current = modal.currentPage()
   }
   function load(): void {
-    failed = false
     render()
-    const active = current
-    void call<'ranking'>({ action: 'ranking', date: config.date }).then(result => {
-      if (!active()) return
-      if (result.date !== config.date || result.version !== config.version) {
-        failed = true
-        render()
-        return
-      }
-      board = result
-      render()
-    }).catch(() => {
-      if (active()) {
-        failed = true
-        render()
-      }
+    const active = modal.currentPage()
+    void ranking(config).then(board => {
+      if (active()) render(board, !board)
     })
   }
   load()

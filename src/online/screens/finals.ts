@@ -166,7 +166,11 @@ export class Finals {
 
   private actions(result: Result): { primary: Action; more: Action[] } {
     if (!('battle' in result)) {
-      const standings = { label: '查看当日榜单', run: () => showStandings(this.modal, result.board) }
+      const standings = { label: '查看当日榜单', run: () => {
+        showStandings(this.modal, result.board, board => {
+          if (this.result === result) this.result = { ...result, board }
+        })
+      } }
       const retry = { label: '直接再试', run: () => this.controls.rematch() }
       return result.cleared ? { primary: standings, more: [retry] } : { primary: retry, more: [standings] }
     }
