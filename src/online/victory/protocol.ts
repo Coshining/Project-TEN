@@ -1,0 +1,39 @@
+import type { Battle } from '../../combat/types.js'
+import type { Member } from '../../game/model.js'
+import type { Game } from '../../game/rules.js'
+
+export type VictoryEntry = {
+  code: string
+  revision: number
+  defenses: number
+  expiresAt: number
+  team: Member[]
+  mine: boolean
+  friend: boolean
+}
+
+export type VictoryBoard = {
+  date: string
+  remaining: number
+  testEnabled: boolean
+  myCode: string
+  mine: VictoryEntry | null
+  world: VictoryEntry[]
+  friends: VictoryEntry[]
+}
+
+export type VictoryResult = {
+  battle: Battle
+  team: Member[]
+  opponent: Member[]
+  defenses: number
+  remaining: number
+}
+
+export type VictoryOperations = {
+  victoryBoard: [object, VictoryBoard]
+  victoryPublish: [{ game: Game }, VictoryBoard]
+  victoryFriend: [{ code: string }, VictoryBoard]
+  victoryBonus: [{ requestId: string; isEnded: true }, VictoryBoard]
+  victoryFight: [{ game: Game; code: string; revision: number; requestId: string }, VictoryResult]
+}
