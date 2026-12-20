@@ -88,6 +88,12 @@ export class Modal {
     return this.content !== undefined
   }
 
+  currentPage(): () => boolean {
+    const content = this.content
+    const page = content?.page
+    return () => content !== undefined && this.content === content && content.page === page
+  }
+
   draw(view: View): void {
     const content = this.content
     if (!content) return
