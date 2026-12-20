@@ -38,7 +38,7 @@ export type CloudSave = { game: Game; revision: number; savedAt: number }
 export type RewardRequest = {
   action: 'reward'
   runId: string
-  kind: 'base' | 'double' | 'party'
+  kind: 'base' | 'party'
   receipt?: string
   isEnded?: true
 }

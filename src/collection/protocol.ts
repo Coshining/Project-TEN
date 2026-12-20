@@ -5,7 +5,7 @@ export const freeRewards = true
 
 export type { RewardRequest, RewardResponse } from '../online/protocol.js'
 export type RewardKind = RewardRequest['kind']
-export type VideoKind = Exclude<RewardKind, 'base'>
+export type VideoKind = 'party'
 export type Form = NonNullable<Member['form']>
 export type Exhibit = Species | Form
 export type Decoration = '风车' | '花圃' | '喷泉'
@@ -32,7 +32,6 @@ export type Collection = Discoveries & {
 export type RunLedger = {
   runId: string
   base: boolean
-  double: boolean
   party: boolean
   partyStarted: boolean
 }

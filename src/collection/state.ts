@@ -4,7 +4,7 @@ import { discover, economy, emptyDiscoveries } from './catalog.js'
 import type { Grant, PartyEntry, RewardRequest, RewardResponse, RewardState, RunLedger, VideoClaim, VideoTicket } from './protocol.js'
 
 export function emptyLedger(runId: string): RunLedger {
-  return { runId, base: false, double: false, party: false, partyStarted: false }
+  return { runId, base: false, party: false, partyStarted: false }
 }
 
 export function finalGame(input: Game, runId: string): Game | undefined {
@@ -23,19 +23,19 @@ export function sameReward(left: RewardRequest, right: RewardRequest): boolean {
 
 export function videoClaim(request: RewardRequest): VideoClaim | undefined {
   const { action, runId, kind, receipt } = request
-  if (action !== 'reward' || (kind !== 'double' && kind !== 'party')) return
+  if (action !== 'reward' || kind !== 'party') return
   if (typeof receipt !== 'string' || !receipt.trim() || receipt.length > 1024) return
   if (request.isEnded !== true) return
   return { action, runId, kind, receipt, isEnded: true }
 }
 
 export function queueVideo(pending: VideoClaim[], input: Game, ticket: VideoTicket, ended: boolean): VideoClaim[] {
-  if (ended !== true || !ticket.adUnitId || !ticket.receipt) return pending
+  if (ended !== true || !ticket.adUnitId) return pending
   const { runId, kind, receipt } = ticket
-  const claim: VideoClaim = { action: 'reward', runId, kind, receipt, isEnded: true }
-  if (pending.some(item => sameReward(item, claim))) return pending
+  const claim = videoClaim({ action: 'reward', runId, kind, receipt, isEnded: true })
+  if (!claim || pending.some(item => sameReward(item, claim))) return pending
   const game = finalGame(input, claim.runId)
-  if (!game || game.tutorial || (claim.kind === 'party' && !cleared(game))) return pending
+  if (!game || game.tutorial || !cleared(game)) return pending
   return [...pending, claim]
 }
 
@@ -50,20 +50,20 @@ export function grantReward(
   const { ledger, collection } = state
   const { kind, runId } = request
   if (request.action !== 'reward' || ledger.runId !== runId) return
-  if (kind !== 'base' && kind !== 'double' && kind !== 'party') return
+  if (kind !== 'base' && kind !== 'party') return
   const game = finalGame(input, runId)
   if (!game) return
   const response = { runId, granted: false, materials: collection.materials }
   if (ledger[kind]) return { collection, ledger, response, discoveries: emptyDiscoveries() }
 
-  if (kind !== 'base') {
+  if (kind === 'party') {
     const claim = videoClaim(request)
     if (!ledger.base || game.tutorial || !claim || !verified) return
     if (!sameReward(claim, verified) || verified.receipt !== claim.receipt) return
-    if (kind === 'party' && !cleared(game)) return
+    if (!cleared(game)) return
   }
   const found = kind === 'base' ? discover(collection, game) : { collection, discoveries: emptyDiscoveries() }
-  const materials = found.collection.materials + (kind === 'party' ? 0 : economy.base)
+  const materials = found.collection.materials + (kind === 'base' ? economy.base : 0)
   return {
     collection: { ...found.collection, materials },
     ledger: { ...ledger, [kind]: true },
