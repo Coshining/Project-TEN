@@ -47,15 +47,16 @@ export function reportLines(battle: Battle): string[] {
 }
 
 export function showHistory(modal: Modal, reports: Report[], kind: 'log' | 'rank'): void {
-  const trials = reports.filter(report => report.stage !== 10)
-  const title = kind === 'log' ? '战斗日志' : '伤害排行'
-  function show(index: number): void {
-    const { stage, battle } = trials[index]
-    const actions = []
-    if (index > 0) actions.push({ label: '← 上一场', run: () => show(index - 1) })
-    if (index + 1 < trials.length) actions.push({ label: '下一场 →', run: () => show(index + 1) })
-    const lines = kind === 'log' ? logLines(battle) : ranking(battle)
-    modal.show(`${stageName(stage)} · ${title}`, lines, actions)
+  const trials = reports.filter(report => report.stage !== 10).reverse()
+  if (!trials.length) return
+  const log = kind === 'log'
+  const lines: string[] = []
+  for (const { stage, battle } of trials) {
+    if (lines.length) lines.push('')
+    lines.push(`【${stageName(stage)}】${battle.result}`)
+    lines.push(...(log ? logLines(battle) : ranking(battle)))
   }
-  if (trials.length) show(trials.length - 1)
+  modal.show(log ? '试炼 · 战斗日志' : '试炼 · 伤害排行', lines, [
+    { label: log ? '查看伤害排行' : '查看战斗日志', run: () => showHistory(modal, reports, log ? 'rank' : 'log') },
+  ])
 }
