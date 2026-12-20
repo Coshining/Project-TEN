@@ -2,6 +2,7 @@ import type { AudioBus } from '../audio/index.js'
 import type { PartyEntry } from '../collection/protocol.js'
 import type { Battle } from '../combat/types.js'
 import { Playback, reportLines } from '../ui/battle/index.js'
+import { showEnemyProfile } from '../ui/draft/profile.js'
 import type { View } from '../ui/kit.js'
 import type { Modal } from '../ui/modal.js'
 import { challenge, createRound, deal, lion, playbackInput, type Round } from './round.js'
@@ -44,9 +45,7 @@ export class Party {
   }
 
   private readonly inspect = (): void => {
-    this.modal.show(`隐藏首领 · ${lion.name}`, [
-      `生命 ${lion.hp}，攻击 ${lion.attack}，限时 ${lion.limit} 秒。`,
-      `${lion.ability}。`,
+    showEnemyProfile(this.modal, lion, [
       '再分配五只动物，最后一只分配后自动开战。',
       '点队员融合，或选单独加入。狂欢不计入排名与正式战绩。',
     ])

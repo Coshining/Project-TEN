@@ -1,11 +1,10 @@
 import { drawBoss } from '../../art/enemies.js'
 import { enemyInfo } from '../../combat/index.js'
-import type { Stage } from '../../game/model.js'
 import type { Game } from '../../game/rules.js'
 import type { View } from '../kit.js'
 import type { Modal } from '../modal.js'
+import { showEnemyProfile } from './profile.js'
 
-const stageNames: Record<Stage, string> = { 3: '第一次试炼', 6: '第二次试炼', 10: '最终决战' }
 const accent = '#a4391d'
 
 function showProgress(modal: Modal, game: Game): void {
@@ -34,12 +33,7 @@ function drawEncounter(view: View, modal: Modal, game: Game, top: number): void 
   view.ctx.fillRect(center - nameWidth / 2, top + 31, nameWidth, 2)
   view.ctx.restore()
   view.hit(center - nameWidth / 2, top, nameWidth, 44, () => {
-    modal.show(`${enemy.name} · 情报`, [
-      stageNames[stage],
-      `生命 ${enemy.hp}　攻击 ${enemy.attack}`,
-      `攻击间隔 ${enemy.interval} 秒　上限 ${enemy.limit} 秒`,
-      enemy.ability,
-    ])
+    showEnemyProfile(modal, enemy)
   })
 }
 

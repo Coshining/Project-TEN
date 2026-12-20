@@ -163,12 +163,14 @@ function skillRows(title: string, items: SkillInfo[], color: string): ModalRow[]
   })
 }
 
-export function showEnemyProfile(modal: Modal, enemy: EnemyInfo): void {
-  modal.showRows(`${enemy.name} · 情报`, [
+export function showEnemyProfile(modal: Modal, enemy: EnemyInfo, notes: string[] = []): void {
+  const rows = [
     enemyHero(enemy),
     enemyAttributes(enemy),
     enemyAbility(enemy),
-  ])
+  ]
+  if (notes.length) rows.push(enemyNotes(notes))
+  modal.showRows(`${enemy.name} · 情报`, rows)
 }
 
 function enemyHero(enemy: EnemyInfo): ModalRow {
@@ -238,6 +240,15 @@ function enemyAbility(enemy: EnemyInfo): ModalRow {
       view.text(enemy.ability, left + 112, top + 63, 15, '#674b38', width - 126)
       view.text('击败提示', left + 55, top + 97, 13, '#a4391d')
       view.text('在战斗时限内击倒首领即可通过试炼', left + 207, top + 97, 13, '#755c49', width - 144)
+    },
+  }
+}
+
+function enemyNotes(notes: string[]): ModalRow {
+  return {
+    height: notes.length * 32 + 20,
+    draw(view, left, top, width) {
+      notes.forEach((note, index) => view.text(note, left + width / 2, top + 16 + index * 32, 15, '#674b38', width - 20))
     },
   }
 }
