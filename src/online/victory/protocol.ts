@@ -32,6 +32,7 @@ export type VictoryResult = {
 
 export type VictoryOperations = {
   victoryBoard: [object, VictoryBoard]
+  victoryWechat: [{ cloudID: string }, VictoryEntry[]]
   victoryPublish: [{ game: Game }, VictoryBoard]
   victoryFriend: [{ code: string }, VictoryBoard]
   victoryBonus: [{ requestId: string; isEnded: true }, VictoryBoard]

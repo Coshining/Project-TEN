@@ -6,10 +6,12 @@ import { daily, enroll, ranking, submitDaily } from './daily.js'
 import { create, history, lookup, replay, start, submitDuel } from './friends.js'
 import { load, loadOrdinary, save } from './ordinary.js'
 import { handleRewards } from './rewards/index.js'
+import { publicEntry } from './victory/board.js'
 import { victory, type VictoryRequest } from './victory/index.js'
+import { wechatBoard } from './victory/wechat.js'
 
 type GameRequest = Exclude<TenRequest, CollectionRequest>
-type TransactionRequest = Exclude<GameRequest, VictoryRequest | { action: 'submitDaily' | 'ranking' }>
+type TransactionRequest = Exclude<GameRequest, VictoryRequest | { action: 'submitDaily' | 'ranking' | 'victoryWechat' }>
 
 async function dispatch(store: Store, request: TransactionRequest): Promise<TenData<TransactionRequest['action']>> {
   switch (request.action) {
@@ -29,6 +31,7 @@ async function dispatch(store: Store, request: TransactionRequest): Promise<TenD
 
 async function perform(owner: string, request: GameRequest, context: unknown) {
   switch (request.action) {
+    case 'victoryWechat': return (await wechatBoard(owner, request.cloudID)).map(publicEntry)
     case 'victoryBoard':
     case 'victoryPublish':
     case 'victoryFriend':

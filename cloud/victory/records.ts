@@ -6,7 +6,7 @@ export const boardKey = `victory:${namespace}:${version}`
 export const lifetime = 7 * 86400000
 export const capacity = 20
 
-export type Defense = Omit<VictoryEntry, 'mine' | 'friend'> & { board: string; order: number }
+export type Defense = Omit<VictoryEntry, 'mine' | 'friend'> & { board: string; order: number; owner: string }
 export type Profile = { code: string; friends: string[]; revision: number }
 export type Allowance = { date: string; remaining: number }
 export type Receipt = Omit<VictoryResult, 'battle'> & { fingerprint: string; version: string }

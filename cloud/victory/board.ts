@@ -51,10 +51,16 @@ export async function publish(store: Store, input: Game): Promise<void> {
   const { code } = player
   const revision = player.revision + 1
   const expiresAt = store.now + lifetime
-  const defense: Defense = { board: boardKey, order: order(code, 0), code, revision, defenses: 0, expiresAt, team }
+  const defense: Defense = {
+    board: boardKey, order: order(code, 0), owner: store.owner, code, revision, defenses: 0, expiresAt, team,
+  }
   await store.write('victoryDefense', scoped(code), defense, expiresAt)
   await store.write('victoryProfile', scoped(store.owner), { ...player, revision })
   await store.write('victoryPublished', key, { revision }, expiresAt)
+}
+
+export function publicEntry({ code, revision, defenses, expiresAt, team, mine, friend }: VictoryEntry): VictoryEntry {
+  return { code, revision, defenses, expiresAt, team, mine, friend }
 }
 
 export async function standings(player: Profile): Promise<Pick<VictoryBoard, 'world' | 'friends' | 'mine' | 'myCode'>> {
@@ -65,8 +71,8 @@ export async function standings(player: Profile): Promise<Pick<VictoryBoard, 'wo
   ])
   const now = Date.now()
   const active = (row: Defense) => row.board === boardKey && row.expiresAt > now
-  const entry = ({ code, revision, defenses, expiresAt, team }: Defense): VictoryEntry => ({
-    code, revision, defenses, expiresAt, team, mine: code === player.code, friend: player.friends.includes(code),
+  const entry = (row: Defense): VictoryEntry => publicEntry({
+    ...row, mine: row.code === player.code, friend: player.friends.includes(row.code),
   })
   return {
     myCode: player.code,

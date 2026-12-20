@@ -5,7 +5,7 @@ import { addFriend, profile, publish, standings } from './board.js'
 import { allowance, bonus, fight } from './fight.js'
 import { testEnabled } from './runtime.js'
 
-export type VictoryRequest = TenRequest<keyof VictoryOperations>
+export type VictoryRequest = TenRequest<Exclude<keyof VictoryOperations, 'victoryWechat'>>
 type BoardRequest = Exclude<VictoryRequest, { action: 'victoryFight' }>
 
 async function board(owner: string, request: BoardRequest, enabled: boolean): Promise<VictoryBoard> {
