@@ -8,27 +8,31 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\tools.ps1" "cloud-$Action"
 
 function Build-Cloud {
+    param([switch]$Development)
     if (-not (Test-Path -LiteralPath 'cloud/index.ts' -PathType Leaf)) {
         throw '缺少云函数入口 cloud/index.ts，无法打包。'
     }
     $output = Join-Path $root 'dist-cloud'
     $null = New-Item -ItemType Directory -Path $output -Force
     Set-Content -LiteralPath (Join-Path $output '.gitignore') -Value '*' -Encoding ASCII
-    $folder = Join-Path $output 'ten'
+    $name = if ($Development) { 'ten-dev' } else { 'ten' }
+    $test = if ($Development) { 'true' } else { 'false' }
+    $folder = Join-Path $output $name
     Invoke-Tool '.\node_modules\.bin\esbuild.cmd' @(
         'cloud/index.ts', '--bundle', '--platform=node', '--format=esm',
         '--target=node18', '--external:wx-server-sdk', '--legal-comments=none',
-        '--tsconfig=config/cloud/tsconfig.json', '--outfile=dist-cloud/ten/index.js'
+        '--tsconfig=config/cloud/tsconfig.json', "--outfile=dist-cloud/$name/index.js",
+        "--define:__TEN_VICTORY_TEST__=$test"
     )
-    Copy-Item -LiteralPath 'config/cloud/package.json' -Destination $folder -Force
-    Write-Log "云函数 ten 打包目录：$folder"
+    if (-not $Development) {
+        Copy-Item -LiteralPath 'config/cloud/package.json' -Destination $folder -Force
+    }
+    Write-Log "云函数 $name 打包目录：$folder"
 }
 
 function Build-DevCloud {
-    Build-Cloud
+    Build-Cloud -Development
     $dev = Join-Path $root 'dist-cloud/ten-dev'
-    $null = New-Item -ItemType Directory -Path $dev -Force
-    Copy-Item -LiteralPath 'dist-cloud/ten/index.js' -Destination $dev -Force
     $manifest = Get-Content -LiteralPath 'config/cloud/package.json' -Raw -Encoding UTF8 | ConvertFrom-Json
     $manifest.PSObject.Properties.Remove('type')
     $manifest.name = 'ten-dev'
