@@ -27,7 +27,7 @@ const online = new Online(session, modal, audio)
 const village = new Village(modal, online.save)
 const party = new Party(audio, modal)
 const navigation = new Navigation(session, modal, online, village, party)
-const ads = new Ads(modal, navigation.startParty, () => village.refresh())
+const ads = new Ads(modal, navigation.startParty)
 let hiddenAt: number | undefined
 let backgroundMs = 0
 let framePending = false
@@ -41,14 +41,8 @@ session.onCommit = game => {
 
 if (session.phase === 'box' && !online.competitive) trackGame(session.game, session.game.mode)
 
-const destinations = [{ label: '动物村', run: () => {
-  modal.close()
-  village.open()
-} }]
-if (cloudEnabled) destinations.push({ label: '联网菜单', run: () => online.menu() })
-
 function existingParty(): void {
-  modal.show('已有狂欢进度', ['可以继续当前狂欢，或先退出，再用本局阵容开始新的狂欢。'], [
+  modal.show('已有狂欢进度', ['可以继续当前狂欢，或退出后再开始新的狂欢。'], [
     { label: '继续已有狂欢', run: () => {
       modal.close()
       navigation.actions.play()
@@ -61,17 +55,12 @@ function resultMenu(): EndMenu {
   const { game, history } = session
   if (online.competitive || session.phase !== 'result') return {}
   const won = history[history.length - 1].battle.result === '胜利'
-  const ready = village.ready(game)
-  const menu: EndMenu = { destinations }
+  const menu: EndMenu = {}
   if (cloudEnabled) {
     menu.share = () => online.shareResult()
     if (won) menu.board = () => online.victoryBoard()
   }
-  if (!ready) menu.hint = '基础材料尚未确认，可到动物村查看同步状态。'
-  else if (village.snapshot) menu.hint = `动物村现有 ${village.snapshot.materials} 份材料。`
-  const rewards = ads.update(game, won, ready)
-  menu.party = won && party.phase ? { label: '已有狂欢', run: existingParty } : rewards?.party
-  menu.reward = rewards?.more
+  menu.party = party.phase ? { label: '已有狂欢', run: existingParty } : ads.update(game, won, village.ready(game))
   return menu
 }
 

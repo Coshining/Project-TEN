@@ -1,4 +1,3 @@
-import type { RewardAction } from '../../ads/index.js'
 import type { Session } from '../../session/index.js'
 import type { View } from '../kit.js'
 import type { Modal } from '../modal.js'
@@ -7,12 +6,9 @@ import { drawSummary, drawTeam } from './team.js'
 
 type Action = { label: string; run: () => void }
 export type EndMenu = {
-  destinations?: Action[]
   share?: () => void
   board?: () => void
   party?: Action
-  reward?: RewardAction
-  hint?: string
 }
 
 export class EndScreen {
@@ -47,7 +43,7 @@ export class EndScreen {
     const shortcuts: Action[] = []
     if (won && menu.share) shortcuts.push({ label: '分享挑战', run: menu.share })
     if (won && menu.board) shortcuts.push({ label: '挑战榜', run: menu.board })
-    if (won && menu.party) shortcuts.push(menu.party)
+    if (menu.party) shortcuts.push(menu.party)
     const first = shortcuts.length ? controls - height - 8 : controls
     const gap = 8
     const inner = view.width - 24
@@ -73,21 +69,15 @@ export class EndScreen {
       left += 112 + gap
     }
     const moreLeft = view.width - 12 - 68
-    view.button(won ? '免费换十只' : '原班再试·免费', left, controls, moreLeft - gap - left, height,
+    view.button(won ? '换十只' : '原班再试', left, controls, moreLeft - gap - left, height,
       () => session.restart(!won))
-    view.button('更多', moreLeft, controls, 68, height, () => this.more(session, won, menu), '#fff3cd')
+    view.button('更多', moreLeft, controls, 68, height, () => this.more(session, won), '#fff3cd')
   }
 
-  private more(session: Session, won: boolean, menu: EndMenu): void {
-    const alternate = { label: won ? '原班再试·免费' : '免费换十只', run: () => session.restart(won) }
+  private more(session: Session, won: boolean): void {
+    const alternate = { label: won ? '原班再试' : '换十只', run: () => session.restart(won) }
     const report = { label: '战报', run: () => showReports(this.modal, session.history) }
-    const actions = [report, alternate, ...(menu.destinations ?? [])]
-    const reward = menu.reward
-    if (reward) actions.push({ label: reward.label, run: () => {
-      this.modal.close()
-      reward.run()
-    } })
-    const hint = won ? '原班再试会保留这十只的出场顺序。' : '换十只会重新抽取一组小怪兽。'
-    this.modal.show('更多', menu.hint ? [hint, menu.hint] : [hint], actions)
+    const hint = won ? '原班再试会保留出场顺序。' : '换十只会重新抽取一组动物。'
+    this.modal.show('更多', [hint], [report, alternate])
   }
 }
