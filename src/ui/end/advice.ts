@@ -5,6 +5,7 @@ import type { Member, Species } from '../../game/model.js'
 export type Review = {
   status: string
   remaining?: number
+  closeLoss: boolean
   suggestion: string
 }
 
@@ -43,14 +44,15 @@ export function review(team: Member[], battle: Battle): Review {
   const maximum = enemies.reduce((sum, unit) => sum + unit.maxHp, 0)
   const remaining = maximum > 0 ? health / maximum : undefined
   const timeout = battle.result === '未通关' || (battle.result === '平局' && health > 0 && last.time >= battle.limit)
-  const attack = timeout || (remaining !== undefined && remaining > 0 && remaining <= 0.15)
-  const suggestion = alternative(team, attack)
+  const lowHealth = remaining !== undefined && remaining > 0 && remaining <= 0.15
+  const closeLoss = lowHealth && (battle.result === '失败' || battle.result === '未通关')
+  const suggestion = alternative(team, timeout || lowHealth)
   if (battle.result === '平局' && remaining === 0 && !last.units.some(unit => unit.hp > 0)) {
-    return { status: `第 ${last.time} 秒，双方同时倒下`, suggestion }
+    return { status: `第 ${last.time} 秒，双方同时倒下`, closeLoss, suggestion }
   }
   const name = enemies.length === 1 ? enemies[0].name : '敌方合计'
-  const elapsed = timeout ? `${battle.limit} 秒已到` : last ? `用时 ${last.time} 秒` : '未记录敌方生命'
-  const prefix = timeout ? `${elapsed} · ` : ''
-  const status = remaining === undefined ? elapsed : `${prefix}${name} 剩余生命 ${health} / ${maximum}`
-  return { status, remaining, suggestion }
+  const outcome = timeout ? `${battle.limit} 秒已到` : battle.result === '失败' ? '本局未通关' : ''
+  const life = remaining === undefined ? '未记录敌方生命' : `${name} 剩余生命 ${health} / ${maximum}`
+  const status = outcome ? `${outcome} · ${life}` : life
+  return { status, remaining, closeLoss, suggestion }
 }

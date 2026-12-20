@@ -9,7 +9,7 @@ import { drawResultBanner } from './celebration.js'
 export { drawResultBanner }
 
 const results: Record<Battle['result'], string> = {
-  胜利: '战斗胜利', 失败: '挑战失败', 平局: '平局', 未通关: '挑战超时',
+  胜利: '战斗胜利', 失败: '再战一回！', 平局: '平局', 未通关: '挑战超时',
 }
 
 function portrait(view: View, member: Member, center: number, middle: number, size: number): void {
@@ -102,9 +102,11 @@ export function drawSummary(
     : Math.min(192, height * (crowded ? 0.37 : 0.43))
   const starHeight = won ? cardHeight : cardHeight * 0.52
   const star = team.find(member => member.id === battle.star)
-  drawResultBanner(view, results[battle.result], won, top, top + banner, time)
+  const details = won ? undefined : review(team, battle)
+  const title = details?.closeLoss ? '就差一点！' : results[battle.result]
+  drawResultBanner(view, title, won, top, top + banner, time)
   view.panel(12, cardTop, view.width - 24, cardHeight, won ? '#fff4cc' : '#fff8e4', 22)
   spotlight(view, star, battle, cardTop, starHeight)
-  if (!won) debrief(view, review(team, battle), cardTop + starHeight, cardHeight - starHeight)
+  if (details) debrief(view, details, cardTop + starHeight, cardHeight - starHeight)
   drawTeam(view, team, cardTop + cardHeight + 5, bottom - 2)
 }
