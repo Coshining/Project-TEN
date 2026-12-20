@@ -90,8 +90,7 @@ export class Modal {
 
   currentPage(): () => boolean {
     const content = this.content
-    const page = content?.page
-    return () => content !== undefined && this.content === content && content.page === page
+    return () => content !== undefined && this.content === content
   }
 
   draw(view: View): void {
@@ -146,13 +145,16 @@ export class Modal {
   }
 
   private drawPager(view: View, content: Content, top: number, pageCount: number): void {
+    const turn = (page: number) => {
+      if (this.content === content) this.content = { ...content, page }
+    }
     const center = view.width / 2
     view.text(`${content.page + 1} / ${pageCount}`, center, top + 22, 15, undefined, 92)
     if (content.page > 0) {
-      view.button('上一页', inset, top, 92, controlHeight, () => content.page--, '#ffe6ad')
+      view.button('上一页', inset, top, 92, controlHeight, () => turn(content.page - 1), '#ffe6ad')
     }
     if (content.page + 1 < pageCount) {
-      view.button('下一页', view.width - inset - 92, top, 92, controlHeight, () => content.page++, '#ffe6ad')
+      view.button('下一页', view.width - inset - 92, top, 92, controlHeight, () => turn(content.page + 1), '#ffe6ad')
     }
   }
 
