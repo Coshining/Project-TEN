@@ -12,7 +12,7 @@ import { Party } from './party/index.js'
 import { Session } from './session/index.js'
 import { showHistory } from './ui/battle/index.js'
 import { drawBoxScreen, drawDraft } from './ui/draft/index.js'
-import { EndScreen } from './ui/end/index.js'
+import { EndScreen, type EndMenu } from './ui/end/index.js'
 import { View } from './ui/kit.js'
 import { Modal } from './ui/modal.js'
 import { Settings } from './ui/settings.js'
@@ -23,7 +23,7 @@ const view = new View()
 const modal = new Modal(() => view.block())
 const session = new Session(audio, modal)
 const settings = new Settings()
-const endScreen = new EndScreen()
+const endScreen = new EndScreen(modal)
 const online = new Online(session, modal, audio)
 const village = new Village(modal, online.save)
 const party = new Party(audio, modal)
@@ -42,27 +42,36 @@ session.onCommit = game => {
 
 if (session.phase === 'box' && !online.competitive) trackGame(session.game, session.game.mode)
 
-function drawMenu(): void {
+const destinations = [{ label: '动物村', run: () => {
+  modal.close()
+  village.open()
+} }]
+if (cloudEnabled) destinations.push({ label: '联网菜单', run: () => online.menu() })
+
+function resultMenu(): EndMenu {
   const { game, history } = session
-  const top = view.bottom - 50
-  const preview = adPreview && !online.competitive && game.phase === 'result' && !game.tutorial
-  if (preview) {
-    const left = cloudEnabled ? 202 : 186
-    view.button('广告测试', left, top, view.width - left - 12, 44, navigation.previewAds)
+  if (online.competitive || session.phase !== 'result') return {}
+  const ready = village.ready(game)
+  const menu: EndMenu = { destinations }
+  if (!ready) menu.hint = '基础材料尚未确认，可到动物村查看同步状态。'
+  else if (village.snapshot) menu.hint = `动物村现有 ${village.snapshot.materials} 份材料。`
+  if (game.tutorial) return menu
+  if (adPreview) {
+    menu.reward = { label: '广告测试', badge: '测试', run: navigation.previewAds }
+  } else if (cloudEnabled && ready && !party.phase) {
+    menu.reward = ads.update(game, history[history.length - 1].battle.result === '胜利')
   }
-  if (!cloudEnabled) {
-    const width = 162
-    village.button(view, preview ? 12 : (view.width - width) / 2, top, width)
+  return menu
+}
+
+function drawBoxMenu(): void {
+  if (online.competitive) {
+    view.button('竞技菜单', 90, view.bottom - 50, 180, 44, () => online.menu())
     return
   }
-  const won = history[history.length - 1]?.battle.result === '胜利'
-  const reward = !preview && !party.phase && game.phase === 'result' && village.ready(game)
-    ? ads.update(game, won) : undefined
-  if (reward) view.button(reward.label, 202, top, 146, 44, reward.run, '#ffefab')
-  const offer = preview || reward
-  const width = offer ? 89 : 162
-  village.button(view, 12, top, width)
-  view.button(offer ? '联网' : '联网菜单', offer ? 107 : 186, top, width, 44, () => online.menu(), '#ffe6ad')
+  if (!cloudEnabled) return village.button(view, 99, view.bottom - 50, 162)
+  view.button('更多', 110, view.bottom - 50, 140, 44,
+    () => modal.show('更多', ['开箱前也可以先逛逛动物村。'], destinations), '#fff3cd')
 }
 
 function assign(target: number): void {
@@ -114,8 +123,7 @@ function drawScene(timeMs: number): void {
   switch (session.phase) {
     case 'box':
       drawBoxScreen(view, sceneryTime, () => assign(0))
-      if (online.competitive) view.button('竞技菜单', 90, view.bottom - 50, 180, 44, () => online.menu())
-      else drawMenu()
+      drawBoxMenu()
       break
     case 'draft':
       drawDraft(view, modal, session.game, assign, history)
@@ -125,8 +133,7 @@ function drawScene(timeMs: number): void {
       break
     case 'trial':
     case 'result':
-      endScreen.draw(view, session)
-      if (session.phase === 'result' && !online.competitive) drawMenu()
+      endScreen.draw(view, session, sceneryTime, resultMenu())
       break
   }
 }
