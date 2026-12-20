@@ -64,7 +64,7 @@ export function showFriends(
       draw(view, left, top, width) {
         sectionTitle(view, '好友约战', left, top, width)
         view.text('输入好友发来的短码，查看邀请内容。', left + width / 2, top + 48, 14, undefined, width)
-        view.text('微信分享不会公开你的微信身份。', left + width / 2, top + 69, 13, '#216240', width)
+        view.text('在公开擂台展示阵容，邀请好友来挑战。', left + width / 2, top + 69, 13, '#216240', width)
       },
     },
     {

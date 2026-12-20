@@ -1,15 +1,17 @@
 import type { Modal } from '../../ui/modal.js'
 import { copyCode, pasteCode } from '../platform/wechat.js'
 import { showCodeEntry } from '../screens/code-entry.js'
-import { caption, controls, playerTitle } from './lineup.js'
+import { caption, controls, playerName } from './lineup.js'
+import type { VictoryBoard } from './protocol.js'
 
 type Submit = (code: string, back: () => void) => void
 
-export function friendCodes(modal: Modal, own: string, submit: Submit, back: () => void): void {
+export function friendCodes(modal: Modal, board: VictoryBoard, submit: Submit, back: () => void): void {
+  const own = board.myCode
   function menu(message = ''): void {
     modal.showRows('我的专属擂友码', [
-      caption(`我的游戏称号 · ${playerTitle(own)}`, '#216240'),
-      caption('只展示游戏称号和擂友码，不公开微信身份'),
+      caption(`榜单名称 · ${playerName(board)}`, '#216240'),
+      caption('授权后展示微信昵称，默认使用游戏称号'),
       {
         height: 66,
         draw(view, left, top, width) {

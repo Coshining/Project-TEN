@@ -1,13 +1,13 @@
 import type { Modal, ModalRow } from '../../ui/modal.js'
 import { reportLines } from '../../ui/battle/reports.js'
-import { caption, controls, lineup, playerTitle, portrait } from './lineup.js'
+import { caption, controls, lineup, playerName, portrait } from './lineup.js'
 import type { VictoryBoard, VictoryEntry, VictoryResult } from './protocol.js'
 
 export type Tab = 'world' | 'wechat' | 'friends'
 const tabs: Tab[] = ['world', 'wechat', 'friends']
 export const tabNames: Record<Tab, string> = { world: '世界榜', wechat: '微信好友', friends: '擂友' }
 const hints: Record<Tab, string> = {
-  world: '普通冒险通关自动上榜，不公开微信身份',
+  world: '普通冒险通关自动上榜，点击擂主查看阵容',
   wechat: '仅显示正在守擂的微信同玩互动好友',
   friends: '擂友在游戏内添加，不是微信好友榜',
 }
@@ -24,9 +24,8 @@ type BoardActions = {
   codes: () => void
 }
 
-function entryRow(entry: VictoryEntry, rank: number, tab: Tab, inspect: () => void): ModalRow {
+function entryRow(entry: VictoryEntry, title: string, rank: number, tab: Tab, inspect: () => void): ModalRow {
   const star = entry.team.reduce((best, member) => member.level > best.level ? member : best)
-  const title = entry.displayName ?? playerTitle(entry.code)
   const relation = entry.mine ? '我' : tab === 'wechat' ? '同玩' : entry.friend ? '擂友' : `${entry.team.length}只`
   return {
     height: 56,
@@ -37,9 +36,10 @@ function entryRow(entry: VictoryEntry, rank: number, tab: Tab, inspect: () => vo
       if (medal) view.panel(left + 3, top + 14, 28, 28, medal, 14)
       view.text(String(rank), left + 17, top + 28, 16)
       portrait(view, star, left + 58, top + 28, 42)
-      view.text(`${title} · ${relation}`, left + 143, top + 12, 15, undefined, 120)
-      view.text(`擂友码 ${entry.code}`, left + 143, top + 29, 13, '#805027', 120)
-      view.text(`守擂 ${entry.defenses} 次`, left + 143, top + 45, 13, '#216240', 120)
+      const center = left + (width + 80) / 2
+      view.text(`${title} · ${relation}`, center, top + 12, 15, undefined, width - 88)
+      view.text(`擂友码 ${entry.code}`, center, top + 29, 13, '#805027', width - 88)
+      view.text(`守擂 ${entry.defenses} 次`, center, top + 45, 13, '#216240', width - 88)
       view.hit(left, top + 2, width, 52, inspect)
     },
   }
@@ -65,7 +65,7 @@ export function boardRows(board: VictoryBoard, state: BoardPage, actions: BoardA
     caption(board.unlimited === true ? '挑战不限次数' : `今日各榜共剩 ${board.remaining} 次`, '#216240'),
   ]
   entries.forEach((entry, index) => {
-    rows.push(entryRow(entry, index + 1, tab, () => actions.inspect(entry)))
+    rows.push(entryRow(entry, playerName(board, entry), index + 1, tab, () => actions.inspect(entry)))
   })
   if (error) {
     for (const line of error.match(/.{1,18}/gu) ?? []) rows.push(caption(line, '#9a3319'))
@@ -101,7 +101,7 @@ export function inspectTeam(modal: Modal, board: VictoryBoard, entry: VictoryEnt
   const rows = [caption(`擂友码 ${entry.code} · ${entry.team.length} 只 · 守擂 ${entry.defenses} 次`), lineup(entry.team)]
   const back = { label: '返回榜单', run: actions.back }
   if (mine) {
-    rows.push(caption('普通冒险通关自动上榜，不公开微信身份'), controls(back))
+    rows.push(caption('这套阵容正在守擂，邀请好友来挑战吧'), controls(back))
   } else {
     const label = !actions.source ? '如何出战' : canFight(board) ? '直接挑战' : '查看次数'
     const source = actions.source ? `出战：${actions.source}` : '通关普通冒险后可出战'
@@ -110,7 +110,7 @@ export function inspectTeam(modal: Modal, board: VictoryBoard, entry: VictoryEnt
     if (!entry.friend) rows.push(controls({ label: '加游戏内擂友', run: actions.add }, back))
     rows.push(controls({ label, run: actions.fight }, entry.friend ? back : undefined))
   }
-  modal.showRows(`${mine ? '我' : '擂主'} · ${playerTitle(entry.code)}`, rows)
+  modal.showRows(`${mine ? '我' : '擂主'} · ${playerName(board, entry)}`, rows)
 }
 
 export function showResult(modal: Modal, result: VictoryResult, refresh: () => void, unlimited = false): void {

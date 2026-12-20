@@ -4,15 +4,25 @@ import { innateNames, traitNames } from '../../game/growth.js'
 import { species, type Member } from '../../game/model.js'
 import type { View } from '../../ui/kit.js'
 import type { Modal, ModalRow } from '../../ui/modal.js'
+import type { VictoryBoard, VictoryEntry } from './protocol.js'
 
 type Control = { label: string; run: () => void }
 
 const places = ['晨曦', '星河', '竹林', '山谷', '浮云', '落霞', '月湾', '霜原', '松风', '麦田', '晴岚', '花溪']
 const roles = ['骑士', '守卫', '猎手', '游侠', '领队', '勇士', '剑客', '使者', '向导', '先锋', '队长']
 
-export function playerTitle(code: string): string {
+function playerTitle(code: string): string {
   const number = Number.parseInt(code, 16) || 0
   return places[number % places.length] + roles[Math.floor(number / places.length) % roles.length]
+}
+
+export function playerName(board: VictoryBoard, entry?: Pick<VictoryEntry, 'code' | 'displayName'>): string {
+  const code = entry?.code ?? board.myCode
+  if (code === board.myCode) {
+    const ownName = board.displayName?.trim() || board.mine?.displayName?.trim()
+    if (ownName) return ownName
+  }
+  return entry?.displayName?.trim() || playerTitle(code)
 }
 
 export function controls(primary: Control, secondary?: Control): ModalRow {
@@ -84,11 +94,11 @@ export function lineup(team: Member[]): ModalRow {
 }
 
 export function confirmPublish(
-  modal: Modal, code: string, squad: { team: Member[]; source: string }, publish: () => void, back: () => void,
+  modal: Modal, board: VictoryBoard, squad: { team: Member[]; source: string }, publish: () => void, back: () => void,
 ): void {
   modal.showRows('补发通关队伍', [
-    caption(`${playerTitle(code)} · 擂友码 ${code}`),
-    caption(`公开${squad.source}，不公开微信身份`),
+    caption(`${playerName(board)} · 擂友码 ${board.myCode}`),
+    caption(`将在挑战榜展示${squad.source}`),
     lineup(squad.team),
     controls({ label: '确认补发', run: publish }, { label: '返回榜单', run: back }),
   ])

@@ -5,7 +5,7 @@ import type { Modal } from '../../ui/modal.js'
 import { call, enabled } from '../client.js'
 import { boardRows, canFight, inspectTeam, showResult, tabNames, type Tab } from './board.js'
 import { friendCodes } from './friends.js'
-import { confirmPublish, playerTitle } from './lineup.js'
+import { confirmPublish, playerName } from './lineup.js'
 import type { VictoryBoard, VictoryEntry, VictoryResult } from './protocol.js'
 import { loadWechatBoard, openWechatSettings } from './wechat.js'
 
@@ -103,7 +103,7 @@ export function showVictoryBoard(
       invitations: options.invitations,
       switchTab,
       inspect, publish: !board.mine && !published && attacker() ? publish : undefined,
-      codes: () => friendCodes(modal, board.myCode, confirmFriend, show),
+      codes: () => friendCodes(modal, board, confirmCode, show),
     }))
   }
 
@@ -124,7 +124,7 @@ export function showVictoryBoard(
     if (board.mine || published) return show()
     const squad = attacker()
     if (!squad) return needTeam(show)
-    confirmPublish(modal, board.myCode, squad, () => void request(modal, {
+    confirmPublish(modal, board, squad, () => void request(modal, {
       title: '正在补发守擂队伍', prepare,
       send: () => call<'victoryPublish'>({ action: 'victoryPublish', ...payload }),
       accept: result => {
@@ -137,7 +137,13 @@ export function showVictoryBoard(
     }), show)
   }
 
-  function confirmFriend(code: string, back: () => void): void {
+  function confirmCode(code: string, back: () => void): void {
+    const known = [...board.world, ...board.friends, ...wechat].find(entry => entry.code === code && entry.displayName?.trim())
+    confirmFriend(known ?? { code }, back)
+  }
+
+  function confirmFriend(player: Pick<VictoryEntry, 'code' | 'displayName'>, back: () => void): void {
+    const { code } = player
     const cancel = { label: '返回', run: back }
     if (code === board.myCode) return modal.show('无法添加自己', ['请输入对方的擂友码。'], [cancel])
     const add = () => void request(modal, {
@@ -155,7 +161,7 @@ export function showVictoryBoard(
       back,
     })
     modal.show('添加游戏内擂友？', [
-      `${playerTitle(code)} · 擂友码 ${code}`, '仅添加到游戏内擂友榜，不会添加微信好友。',
+      `${playerName(board, player)} · 擂友码 ${code}`, '仅添加到游戏内擂友榜，不会添加微信好友。',
     ], [cancel, { label: '确认添加', run: add }])
   }
 
@@ -163,7 +169,7 @@ export function showVictoryBoard(
     const squad = attacker()
     inspectTeam(modal, board, entry, {
       back: show, source: squad?.source,
-      add: () => confirmFriend(entry.code, () => inspect(entry)),
+      add: () => confirmFriend(entry, () => inspect(entry)),
       fight: () => {
         if (entry.mine || entry.code === board.myCode) return
         if (!squad) return needTeam(() => inspect(entry))
