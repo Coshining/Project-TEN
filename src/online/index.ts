@@ -10,6 +10,7 @@ import { CloudProgress } from './platform/sync.js'
 import { invitations, onBackground } from './platform/wechat.js'
 import type { DuelResult } from './protocol.js'
 import { Finals } from './screens/finals.js'
+import { blindTitle } from './screens/labels.js'
 import { Lobby } from './screens/lobby.js'
 import { drawRescue } from './screens/rescue.js'
 import { showVictoryBoard } from './victory/screen.js'
@@ -99,7 +100,7 @@ export class Online {
   get challenge(): string | undefined {
     switch (this.entry?.ticket.kind) {
       case 'daily': return '每日十只'
-      case 'blind': return '好友盲战'
+      case 'blind': return blindTitle
       case 'arena': return '擂台挑战'
       case 'rescue': return '好友破局'
     }

@@ -6,7 +6,7 @@ import type { Ticket } from '../platform/backup.js'
 import type { CloudProgress } from '../platform/sync.js'
 import { pasteCode } from '../platform/wechat.js'
 import type { Challenge, ChallengeKind, DailyConfig, DuelResult, Match } from '../protocol.js'
-import { cardLines, outcome, verdict } from './labels.js'
+import { blindTitle, cardLines, outcome, verdict } from './labels.js'
 import { showCodeEntry } from './code-entry.js'
 import { showInvitation } from './invitation.js'
 import { showStandings } from './standings.js'
@@ -131,13 +131,13 @@ export class Lobby {
       { label: '输入短码', run: () => this.inputCode(() => this.friends(original)) },
     ]
     const lines = [
-      '同题盲战：同样十只，组完队再揭晓。',
+      `${blindTitle}：同样十只，组完队再揭晓。`,
       '公开攻擂：先看擂主阵容，再组队。',
       '榜单挑战：用自己的通关队伍直接打。',
     ]
     if (original.phase === 'result') {
       actions.push(
-        { label: '同题盲战', run: () => this.create('blind', original) },
+        { label: blindTitle, run: () => this.create('blind', original) },
         { label: '开设擂台', run: () => this.create('arena', original) },
       )
     } else lines.push('普通冒险结算后可发起约战，现在可输入短码应战。')
@@ -222,7 +222,7 @@ export class Lobby {
   }
 
   private offer(ticket: Ticket): void {
-    const title = { daily: '每日十只', blind: '好友盲战', arena: '公开守擂', rescue: '好友破局' }[ticket.kind]
+    const title = { daily: '每日十只', blind: blindTitle, arena: '公开攻擂', rescue: '好友破局' }[ticket.kind]
     const lines = ticket.kind === 'daily' ? [ticket.config.date] : cardLines(ticket)
     lines.push('将保留普通冒险。进入后会替换当前竞技进度。')
     this.modal.show(title, lines, [
