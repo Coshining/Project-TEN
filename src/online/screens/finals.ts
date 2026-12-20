@@ -1,17 +1,22 @@
 import type { AudioBus } from '../../audio/index.js'
+import { simulate, type Battle } from '../../combat/index.js'
 import { settle, type Game } from '../../game/rules.js'
 import { track } from '../../ops/index.js'
 import { reportLines } from '../../ui/battle/index.js'
+import { drawResultBanner } from '../../ui/end/team.js'
 import type { View } from '../../ui/kit.js'
 import type { Modal } from '../../ui/modal.js'
 import { call } from '../client.js'
 import { drawDuel } from '../duel.js'
 import type { Ticket } from '../platform/backup.js'
 import type { DailyResult, DuelResult } from '../protocol.js'
-import { outcome, roster, scoreLine, verdict } from './labels.js'
+import { outcome, roster, scoreLine } from './labels.js'
 import { showStandings } from './standings.js'
 
-type Result = DailyResult | DuelResult
+type DailyFinish = DailyResult & { verdict: Battle['result'] }
+type Result = DailyFinish | DuelResult
+type Action = { label: string; run: () => void }
+type Summary = { title: string; won: boolean | null; context: string; detail: string; tip: string }
 type Controls = {
   leave: () => void
   rematch: (key?: string) => void
@@ -24,7 +29,8 @@ async function submit(game: Game, ticket: Ticket): Promise<Result> {
     if (result.board.date !== ticket.config.date || result.board.version !== game.version) {
       throw new Error('榜单日期或版本与报名题目不一致。')
     }
-    return result
+    const verdict = result.cleared ? '胜利' : simulate(game.team, 10, game.seed).result
+    return { ...result, verdict }
   }
   const completed = settle(game, '十只分配完成，等待云端对战')
   const result = await call<'submitDuel'>({ action: 'submitDuel', game: completed })
@@ -33,6 +39,43 @@ async function submit(game: Game, ticket: Ticket): Promise<Result> {
     throw new Error('返回的对战记录与本局不一致。')
   }
   return result
+}
+
+function dailySummary(result: DailyFinish): Summary {
+  const { cleared, verdict, board } = result
+  const draw = !cleared && verdict === '平局'
+  const timeout = !cleared && verdict === '未通关'
+  const best = board.best?.rank ? `个人最佳成绩 · 当前第 ${board.best.rank} 名` : '查看榜单，对比通关用时'
+  return {
+    title: cleared ? '每日通关！' : draw ? '每日平局' : timeout ? '挑战超时' : '挑战失败',
+    won: draw ? null : cleared,
+    context: `${board.date} · ${cleared ? '每日挑战' : '本局不排名'}`,
+    detail: scoreLine(result.score),
+    tip: cleared ? best : timeout ? '再试时，把一次融合留给主攻队员' : '再试时，先给前排融合一次提升生命',
+  }
+}
+
+function playerWon(result: DuelResult): boolean | null {
+  if (result.result === '平局') return null
+  if (result.result === '未通关') return false
+  return (result.result === '胜利') === (result.role === 'attacker')
+}
+
+function duelSummary(result: DuelResult): Summary {
+  const won = playerWon(result)
+  const { frames, limit } = result.battle
+  const final = frames[frames.length - 1]
+  const defending = result.role === 'defender'
+  const timeout = won === null && final.time >= limit && final.units.some(unit => unit.hp > 0)
+  const title = won === null ? (timeout ? '超时平局' : '双方平局') : won ? '对战胜利！' : '对战失败'
+  const side = defending ? '守方 · 上方' : '攻方 · 下方'
+  const detail = `我方为${side} · ${final.time} 秒`
+  const advice = timeout ? '回放看看哪些队员撑到了最后' : '回放看看前排何时倒下，再调整融合顺序'
+  return {
+    title, won, detail,
+    context: result.outcome === 'stale' ? '擂主已更换，本场仅记入历史' : outcome(result),
+    tip: won ? (defending ? '回放看看你的队伍如何守住阵线' : `我方：${result.battle.fact}`) : advice,
+  }
 }
 
 export class Finals {
@@ -91,7 +134,8 @@ export class Finals {
     this.playing = false
     if (this.announce) {
       this.announce = false
-      this.audio.play(result.result === '胜利' ? 'win' : 'lose')
+      const won = playerWon(result)
+      if (won !== null) this.audio.play(won ? 'win' : 'lose')
     }
   }
 
@@ -111,46 +155,66 @@ export class Finals {
     view.button('跳过回放', 152, top, 190, 46, () => this.finish(result))
   }
 
+  private actions(result: Result): { primary: Action; more: Action[] } {
+    const menu = { label: '竞技菜单', run: this.controls.menu }
+    if (!('battle' in result)) {
+      const standings = { label: '查看当日榜单', run: () => showStandings(this.modal, result.board) }
+      const retry = { label: '再试今日题', run: () => this.controls.rematch() }
+      return result.cleared ? { primary: standings, more: [retry, menu] } : { primary: retry, more: [standings, menu] }
+    }
+    const defending = result.role === 'defender'
+    const replay = { label: '回放', run: () => {
+      this.modal.close()
+      this.play()
+    } }
+    const report = { label: '双方战报', run: () => this.modal.show('双方战报', [
+      `攻方${defending ? '' : '（我）'}：${roster(result.team)}`,
+      `守方${defending ? '（我）' : ''}：${roster(result.opponent)}`,
+      `攻方：${result.battle.fact}`,
+      '以下伤害排行与日志结论按攻方视角记录。', ...reportLines(result.battle),
+    ]) }
+    if (defending || result.outcome === 'captured') return { primary: replay, more: [report, menu] }
+    const label = result.outcome === 'stale' ? '挑战新擂主' : '再战'
+    const primary = { label, run: () => this.controls.rematch(result.challengeId) }
+    return { primary, more: [replay, report, menu] }
+  }
+
+  private settlement(view: View, result: Result, time: number): void {
+    const summary = 'battle' in result ? duelSummary(result) : dailySummary(result)
+    const { primary, more } = this.actions(result)
+    const center = view.width / 2
+    const start = view.top + 52
+    const height = Math.min(484, view.bottom - start - 16)
+    const top = (start + view.bottom - height) / 2
+    const card = top + Math.max(90, height - 272)
+    drawResultBanner(view, summary.title, summary.won, top, card, time)
+    view.panel(16, card + 6, view.width - 32, 126, '#fff6dc', 22)
+    view.text(summary.context, center, card + 32, 18, undefined, 300)
+    view.text(summary.detail, center, card + 67, 17, '#70401e', 300)
+    view.text(summary.tip, center, card + 103, 15, '#246348', 300)
+    view.button(primary.label, 32, card + 148, 296, 56, primary.run)
+    view.button('返回', 32, card + 216, 142, 48, this.controls.leave, '#fff2c6')
+    view.button('更多', 186, card + 216, 142, 48, () => {
+      this.modal.show('更多选项', [summary.context], more)
+    }, '#fff2c6')
+  }
+
   draw(view: View, now: number, reduced: boolean): void {
     const { result, controls } = this
     view.block()
-    if (result && 'battle' in result && this.playing) {
-      this.playback(view, result, now, reduced)
+    if (result) {
+      if ('battle' in result && this.playing) this.playback(view, result, now, reduced)
+      else this.settlement(view, result, reduced ? 0 : now)
       return
     }
     const center = view.width / 2
     const middle = (view.top + 52 + view.bottom) / 2
     view.panel(16, middle - 190, view.width - 32, 380, undefined, 22)
-    if (!result) {
-      view.text(this.error ? '尚未确认' : '正在等待云端确认', center, middle - 116, 22)
-      view.text(this.error || '已锁定本局选择', center, middle - 52, 16, undefined, 292)
-      if (this.error && this.retry) view.button('重试本局', 40, middle + 14, 280, 46, this.retry)
-      view.button('更多选项', 40, middle + 80, 280, 46, controls.menu, '#fff2c6')
-      return
-    }
-    const duel = 'battle' in result
-    const title = duel ? verdict(result) : result.cleared ? '每日通关' : '未通关，不排名'
-    view.text(title, center, middle - 146, 27)
-    view.text(duel ? outcome(result) : `归属 ${result.board.date} 榜单`, center, middle - 100, 18)
-    view.text(duel ? `攻方：${result.battle.fact}` : scoreLine(result.score), center, middle - 59, 16, undefined, 288)
-    if (duel) {
-      const defending = result.role === 'defender'
-      view.button('回放', 36, middle - 12, 136, 46, () => this.play())
-      view.button('双方战报', 188, middle - 12, 136, 46, () => this.modal.show('双方战报', [
-        `攻方${defending ? '' : '（我）'}：${roster(result.team)}`,
-        `守方${defending ? '（我）' : ''}：${roster(result.opponent)}`,
-        '以下伤害排行与日志结论按攻方视角记录。', ...reportLines(result.battle),
-      ]))
-    } else {
-      view.button('查看当日榜单', 36, middle - 12, 288, 46, () => showStandings(this.modal, result.board))
-    }
-    const again = duel && result.outcome === 'stale' ? '挑战新擂主' : duel ? '再战' : '再试今日题'
-    if (duel && (result.role === 'defender' || result.outcome === 'captured')) {
-      view.text(result.role === 'defender' ? '我方为守方，位于战场上方' : '我方已接擂', center, middle + 71, 16)
-    } else {
-      view.button(again, 36, middle + 48, 288, 46, () => controls.rematch(duel ? result.challengeId : undefined))
-    }
-    view.button('返回', 36, middle + 110, 136, 46, controls.leave, '#fff2c6')
-    view.button('竞技菜单', 188, middle + 110, 136, 46, controls.menu, '#fff2c6')
+    const expired = this.error.includes('过期')
+    view.text(expired ? '挑战已过期' : this.error ? '尚未确认' : '正在等待云端确认', center, middle - 116, 22)
+    view.text(this.error || '已锁定本局选择', center, middle - 52, 16, undefined, 292)
+    if (expired) view.button('返回', 40, middle + 14, 280, 46, controls.leave)
+    else if (this.error && this.retry) view.button('重试本局', 40, middle + 14, 280, 46, this.retry)
+    view.button('更多选项', 40, middle + 80, 280, 46, controls.menu, '#fff2c6')
   }
 }
