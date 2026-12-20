@@ -14,18 +14,31 @@ type Roster = {
   bottom: number
 }
 
+const detailOffset = 18
+const detailHeight = 44
+const fusionOffset = detailOffset + detailHeight + 5
+
 function drawLevel(view: View, member: Member, slot: Slot, inspect: () => void): void {
   const { center, top, width } = slot
   const compact = width < 82
   const badge = Math.min(115, width)
-  const icon = center + badge / 2 - (compact ? 10 : 14)
-  const middle = top + 40
-  view.panel(center - badge / 2, middle - 15, badge, 30, '#fff5d5', 13)
-  const label = `${member.kind}#${member.id} ${member.level}级`
-  view.text(label, center - 8, middle, compact ? 12 : 15, undefined, badge - 24)
-  view.panel(icon - 7, middle - 7, 14, 14, '#ffe070', 7)
-  view.text('i', icon, middle, 12)
-  view.hit(center - badge / 2, middle - 22, badge, 44, inspect)
+  const left = center - badge / 2
+  const middle = top + detailOffset + detailHeight / 2
+  const panelHeight = compact ? 40 : 30
+  const icon = compact ? center + 13 : left + badge - 14
+  const iconTop = compact ? middle + 9 : middle
+  const name = `${member.kind}#${member.id}`
+  const level = `${member.level}级`
+  view.panel(left, middle - panelHeight / 2, badge, panelHeight, '#fff5d5', 13)
+  if (compact) {
+    view.text(name, center, middle - 9, 14)
+    view.text(level, center - 9, iconTop, 13)
+  } else {
+    view.text(`${name} ${level}`, center - 8, middle, 15)
+  }
+  view.panel(icon - 7, iconTop - 7, 14, 14, '#ffe070', 7)
+  view.text('i', icon, iconTop, 12)
+  view.hit(left, top + detailOffset, badge, detailHeight, inspect)
 }
 
 function drawFusion(view: View, member: Member, slot: Slot, roster: Roster): void {
@@ -35,7 +48,7 @@ function drawFusion(view: View, member: Member, slot: Slot, roster: Roster): voi
   const tipHeight = width < 82 ? 20 : 26
   const tipWidth = Math.min(width, 124)
   const tipTop = top + height - tipHeight - 3
-  const bodyTop = top + 62
+  const bodyTop = top + fusionOffset
   const bodyHeight = tipTop - bodyTop
   const size = Math.max(0, Math.min(width, bodyHeight))
   drawCreature(view.ctx, member.kind, center, bodyTop + bodyHeight / 2, size, Object.keys(member.traits), member.form)
@@ -44,7 +57,7 @@ function drawFusion(view: View, member: Member, slot: Slot, roster: Roster): voi
   if (wide) drawCreature(view.ctx, roster.material, center - 34, tipTop + tipHeight / 2, 20)
   view.text(label, center + (wide ? 11 : 0), tipTop + tipHeight / 2, width < 82 ? 12 : 15,
     limited ? '#9a3319' : '#653811', tipWidth - (wide ? 31 : 6))
-  view.hit(center - width / 2, bodyTop, width, height - 63, () => roster.assign(member.id),
+  view.hit(center - width / 2, bodyTop, width, height - fusionOffset - 1, () => roster.assign(member.id),
     { scope: roster.team, id: member.id })
 }
 
