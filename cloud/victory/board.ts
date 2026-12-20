@@ -69,9 +69,11 @@ export async function publishVictory(store: Store, game: Game): Promise<void> {
   const key = scoped(store.personal(game.id))
   const previous = await store.read('victoryPublished', key)
   const recent = await store.read('latestVictory', store.owner)
-  requireThat(!recent || recent.runId === game.id, 'CONFLICT', '已有更新的通关阵容，请刷新榜单')
+  const latestId = recent?.runId ?? (await recentVictory(store))?.id
+  requireThat(!latestId || latestId === game.id, 'CONFLICT', '已有更新的通关阵容，请刷新榜单')
   const player = await profile(store)
-  if (previous && (!previous.expiresAt || previous.expiresAt > store.now)) {
+  if (!recent) await store.write('latestVictory', store.owner, { runId: game.id })
+  if (previous && previous.expiresAt > store.now) {
     requireThat(previous.revision === player.revision, 'CONFLICT', '已发布更新的阵容，请刷新榜单')
     return
   }
