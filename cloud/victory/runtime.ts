@@ -4,6 +4,7 @@ declare const process: { env: { SCF_FUNCTIONNAME?: string } }
 const development = typeof __TEN_VICTORY_TEST__ !== 'undefined' && __TEN_VICTORY_TEST__ === true
 
 export const namespace = development ? 'ten-dev' : 'ten'
+export const unlimited = true
 
 export function testEnabled(context: unknown): boolean {
   if (!development) return false

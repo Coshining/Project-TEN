@@ -5,7 +5,7 @@ import { recentVictory } from '../ordinary.js'
 import { addFriend, ownDefense, publish, standings } from './board.js'
 import { profile } from './publication.js'
 import { allowance, bonus, fight } from './fight.js'
-import { testEnabled } from './runtime.js'
+import { testEnabled, unlimited } from './runtime.js'
 
 export type VictoryRequest = TenRequest<Exclude<keyof VictoryOperations, 'victoryWechat'>>
 type BoardRequest = Exclude<VictoryRequest, { action: 'victoryFight' }>
@@ -24,7 +24,7 @@ async function board(owner: string, request: BoardRequest, enabled: boolean): Pr
   })
   const entries = await standings(player, own)
   const attackTeam = team ?? entries.mine?.team
-  return { ...quota, testEnabled: enabled, ...entries, ...(attackTeam ? { attackTeam } : {}) }
+  return { ...quota, unlimited, testEnabled: enabled, ...entries, ...(attackTeam ? { attackTeam } : {}) }
 }
 
 export function victory(owner: string, request: VictoryRequest, context: unknown) {

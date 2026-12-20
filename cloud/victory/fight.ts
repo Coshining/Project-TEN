@@ -6,6 +6,7 @@ import { digest, type Store } from '../core/store.js'
 import { beijing } from '../daily.js'
 import { friendCode, winningTeam } from './board.js'
 import { boardKey, lifetime, order, scoped, type Allowance } from './records.js'
+import { unlimited } from './runtime.js'
 
 export async function allowance(store: Store): Promise<Allowance> {
   const date = beijing(store.now)
@@ -44,11 +45,11 @@ export async function fight(store: Store, request: TenRequest<'victoryFight'>): 
   requireThat(defense.owner !== store.owner, 'FORBIDDEN', '不能挑战自己的阵容')
   requireThat(defense.board === boardKey && defense.revision === revision, 'CONFLICT', '防守阵容已更新，请刷新榜单')
   const quota = await allowance(store)
-  requireThat(quota.remaining > 0, 'LIMIT', '今日挑战次数已用完')
+  requireThat(unlimited || quota.remaining > 0, 'LIMIT', '今日挑战次数已用完')
   const team = await winningTeam(store, player, request.game)
   const opponent = defense.team
   const battle = duel(team, opponent)
-  const remaining = quota.remaining - 1
+  const remaining = unlimited ? quota.remaining : quota.remaining - 1
   let defenses = defense.defenses
   if (battle.result === '失败') {
     defenses++
@@ -56,7 +57,7 @@ export async function fight(store: Store, request: TenRequest<'victoryFight'>): 
       ...defense, defenses, order: order(code, defenses),
     }, defense.expiresAt)
   }
-  await store.write('victoryAllowance', scoped(store.owner), { date: quota.date, remaining })
+  if (!unlimited) await store.write('victoryAllowance', scoped(store.owner), { date: quota.date, remaining })
   await store.write('victoryReceipt', key, {
     fingerprint, version, team, opponent, defenses, remaining,
   }, store.now + lifetime)
