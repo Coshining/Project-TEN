@@ -138,6 +138,14 @@ export class Online {
     showVictoryBoard(this.modal, this.original, this.save)
   }
 
+  public shareResult(): void {
+    if (!this.available() || this.competitive || this.replaying) return
+    const { game, history, phase } = this.session
+    const final = history[history.length - 1]
+    if (phase !== 'result' || game.count !== 10 || final?.stage !== 10) return
+    this.lobby.shareResult(game, final.battle.result === '胜利' ? 'arena' : 'rescue')
+  }
+
   menu(): void {
     this.lobby.show(this.entry?.ticket)
   }

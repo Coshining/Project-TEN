@@ -6,13 +6,20 @@ declare const wx: {
   getLaunchOptionsSync?(): Launch
   onShow?(handler: (launch: Launch) => void): void
   onHide?(handler: () => void): void
-  shareAppMessage?(card: { title: string; query: string }): void
+  shareAppMessage?(card: { title: string; query: string; fail: () => void }): void | Promise<void>
   getClipboardData?(options: { success: (result: { data: string }) => void; fail: () => void }): void
   setClipboardData?(options: { data: string; success: () => void; fail: () => void }): void
 }
 
+let hidden = false
+
 export function onBackground(flush: () => void): void {
-  if (typeof wx !== 'undefined') wx.onHide?.(flush)
+  if (typeof wx === 'undefined') return
+  wx.onHide?.(() => {
+    hidden = true
+    flush()
+  })
+  wx.onShow?.(() => { hidden = false })
 }
 
 export function invitations(open: (key: string) => void, current?: string): void {
@@ -51,7 +58,9 @@ function shareTitle(card: Challenge): string {
   return `${card.star.form ?? card.star.kind} 已守擂 ${card.defenses} 次，来攻擂！`
 }
 
-export function share(card: Challenge): void {
-  if (!wx.shareAppMessage) throw new Error('暂时无法分享卡片，请转告好友短码。')
-  wx.shareAppMessage({ title: shareTitle(card), query: `challengeId=${encodeURIComponent(card.id)}` })
+export function share(card: Challenge, fail: () => void): void {
+  if (hidden || typeof wx === 'undefined' || !wx.shareAppMessage) throw new Error('暂时无法分享卡片。')
+  const query = `challengeId=${encodeURIComponent(card.id)}`
+  const pending = wx.shareAppMessage({ title: shareTitle(card), query, fail })
+  if (pending) void pending.catch(fail)
 }

@@ -1,14 +1,14 @@
 import { version, type Game } from '../../game/rules.js'
-import { track } from '../../ops/index.js'
 import { reserveRunId, type Session } from '../../session/index.js'
 import type { Modal } from '../../ui/modal.js'
 import { call, enabled } from '../client.js'
 import type { Ticket } from '../platform/backup.js'
 import type { CloudProgress } from '../platform/sync.js'
-import { copyCode, pasteCode, share } from '../platform/wechat.js'
+import { pasteCode } from '../platform/wechat.js'
 import type { Challenge, ChallengeKind, DailyConfig, DuelResult, Match } from '../protocol.js'
 import { cardLines, outcome, verdict } from './labels.js'
 import { showCodeEntry } from './code-entry.js'
+import { showInvitation } from './invitation.js'
 import { showStandings } from './standings.js'
 
 type Actions = { label: string; run: () => void }[]
@@ -169,36 +169,29 @@ export class Lobby {
     ])
   }
 
-  private create(kind: ChallengeKind, game: Game): void {
+  shareResult(game: Game, kind: 'arena' | 'rescue'): void {
+    if (this.waiting && this.modal.visible) return
+    if (!enabled) return this.modal.show('暂时无法分享', ['微信云服务未启用，本局结算已保留。'])
+    this.create(kind, game, true)
+  }
+
+  private create(kind: ChallengeKind, game: Game, direct = false): void {
     this.request(async () => {
       await this.sync.push(game)
       return call<'create'>({ action: 'create', kind, game })
     }, card => {
       compatible(card)
-      this.invitation(card, game.id)
+      if (card.kind !== kind || card.seed !== game.seed || !card.id || !/^[0-9A-F]{8}$/i.test(card.code)) {
+        throw new Error('邀请信息与本局不符，请重试。')
+      }
+      const token = ++this.generation
+      this.waiting = true
+      showInvitation(this.modal, card, game.id, direct, () => this.generation === token)
+    }, message => {
+      this.modal.show('未能生成邀请', [message, '本局结算已保留。'], [
+        { label: '重试', run: () => this.create(kind, game, direct) },
+      ])
     })
-  }
-
-  private invitation(card: Challenge, runId: string, notice?: string): void {
-    const lines = cardLines(card)
-    if (notice) lines.push(notice)
-    const token = ++this.generation
-    const feedback = (message: string) => {
-      if (this.modal.visible && this.generation === token) this.invitation(card, runId, message)
-    }
-    this.modal.show(card.kind === 'blind' ? '盲战邀请' : '公开擂台', lines, [
-      { label: '复制短码', run: () => {
-        void copyCode(card.code).then(() => feedback('短码已复制。'), () => feedback('复制失败，请手动转告好友。'))
-      } },
-      { label: '分享给好友', run: () => {
-        try {
-          share(card)
-          track('分享发起', runId, card.kind)
-        } catch {
-          feedback('无法分享卡片，请复制短码发给好友。')
-        }
-      } },
-    ])
   }
 
   daily(): void {
