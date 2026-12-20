@@ -13,7 +13,12 @@ export type DailyConfig = { date: string; version: string; seed: number; rule: s
 export type Score = { seconds: number; hp: number; maxHp: number }
 export type Standing = Score & { rank: number; mine: boolean; team?: Member[] }
 export type DailyBoard = { date: string; version: string; leaders: Standing[]; best: Standing | null }
-export type DailyResult = { cleared: boolean; score: Score; board: DailyBoard }
+export type DailyResult = {
+  cleared: boolean
+  score: Score
+  board: DailyBoard
+  progress?: 'improved' | 'tied' | 'kept'
+}
 
 type Card = { id: string; code: string; version: string; seed: number; expiresAt: number }
 export type Challenge = Card & (
