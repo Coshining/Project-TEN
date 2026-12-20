@@ -2,6 +2,7 @@ import type { View } from '../../ui/kit.js'
 import type { Modal, ModalRow } from '../../ui/modal.js'
 import { call } from '../client.js'
 import { dailyLineup } from '../daily/lineup.js'
+import { dailyTeamRows } from '../daily/team.js'
 import type { DailyBoard, DailyConfig, Standing } from '../protocol.js'
 import { remainingLife, scoreLine } from './labels.js'
 
@@ -67,7 +68,7 @@ function drawLife(ctx: CanvasRenderingContext2D, left: number, top: number, widt
   ctx.restore()
 }
 
-function scoreRow(entry: Standing, tied: boolean, outside = false): ModalRow {
+function scoreRow(entry: Standing, tied: boolean, outside = false, select?: () => void): ModalRow {
   const personal = outside || entry.mine
   const percent = remainingLife(entry)
   return {
@@ -90,6 +91,7 @@ function scoreRow(entry: Standing, tied: boolean, outside = false): ModalRow {
       view.text(`${entry.seconds} 秒`, left + 104, top + 41, 17, ink, 72)
       view.text('剩余生命', left + 175, top + 19, 13, muted)
       drawLife(ctx, left + 149, top, width - 161, percent)
+      if (select) view.hit(left, top, width, 60, select)
     },
   }
 }
@@ -103,12 +105,24 @@ function notice(text: string): ModalRow {
   }
 }
 
-export function showStandings(modal: Modal, { date, leaders, best }: DailyBoard): void {
+function openTeam(modal: Modal, date: string, entry: Standing, back: () => void): void {
+  const rows = [notice(scoreLine(entry))]
+  if (entry.team?.length) {
+    rows.push(notice('按通关时的前后排顺序展示'), ...dailyTeamRows(entry.team))
+  } else {
+    rows.push(notice('该成绩来自旧记录，暂无通关阵容'))
+  }
+  modal.showRows(`${date} · 第${entry.rank}名阵容`, rows, {
+    actions: [{ label: '返回榜单', run: back }],
+  })
+}
+
+function standingRows({ leaders, best }: DailyBoard, select: (entry: Standing) => void): ModalRow[] {
   const rows: ModalRow[] = []
   const onBoard = leaders.some(entry => entry.mine)
   const outside = onBoard ? null : best
   if (outside) {
-    rows.push(scoreRow(outside, leaders.some(entry => entry.rank === outside.rank), true))
+    rows.push(scoreRow(outside, leaders.some(entry => entry.rank === outside.rank), true, () => select(outside)))
   } else if (!onBoard) {
     rows.push(notice('尚无个人通关记录'))
   }
@@ -116,65 +130,65 @@ export function showStandings(modal: Modal, { date, leaders, best }: DailyBoard)
   leaders.forEach((entry, index) => {
     const tied = entry.rank === leaders[index - 1]?.rank || entry.rank === leaders[index + 1]?.rank ||
       entry.rank === outside?.rank
-    rows.push(scoreRow(entry, tied))
+    rows.push(scoreRow(entry, tied, false, () => select(entry)))
   })
-  modal.showRows(`${date} 榜单`, rows)
+  return rows
+}
+
+export function showStandings(modal: Modal, board: DailyBoard): void {
+  const back = (): void => showStandings(modal, board)
+  const rows = standingRows(board, entry => openTeam(modal, board.date, entry, back))
+  modal.showRows(`${board.date} 榜单`, [notice('点击成绩查看最佳通关阵容'), ...rows])
 }
 
 export function showDaily(modal: Modal, config: DailyConfig, start: () => void): void {
-  const lineup = dailyLineup(config)
-  const perPage = 3
-  let page = 0
+  const lineupRow = dailyLineup(config)
   let board: DailyBoard | undefined
   let failed = false
-  const draw: ModalRow['draw'] = (view, left, top, width) => {
-    lineup(view, left, top, width)
-    const center = left + width / 2
-    const pages = Math.ceil((board?.leaders.length ?? 0) / perPage)
-    const heading = pages > 1 ? `今日榜单  ${page + 1}/${pages}` : '今日榜单'
-    view.text(heading, left + 58, top + 194, 16, '#235d40', 116)
-    view.text('北京零点换题 · 按开局日计分', left + 207, top + 194, 12, muted, width - 122)
+  let current: () => boolean = () => false
+  const fixed: ModalRow[] = [
+    {
+      height: 202,
+      draw(view, left, top, width) {
+        lineupRow(view, left, top, width)
+        view.text('北京零点换题 · 按开局日计分', left + width / 2, top + 190, 13, muted, width)
+      },
+    },
+  ]
+  function render(): void {
+    const rows = [notice('今日榜单 · 点击成绩查看最佳通关阵容')]
     if (board) {
-      const { best, leaders } = board
-      const personal = best ? `我的最佳 · 第 ${best.rank} 名 · ${scoreLine(best)}` : '通关后只保留你的最佳成绩'
-      view.text(personal, center, top + 217, 14, muted, width)
-      if (!leaders.length) view.text('今天的第一名，会是你吗？', center, top + 270, 17, ink, width)
-      const offset = page * perPage
-      leaders.slice(offset, offset + perPage).forEach((entry, index) => {
-        const place = offset + index
-        const tied = entry.rank === leaders[place - 1]?.rank || entry.rank === leaders[place + 1]?.rank
-        const middle = top + 244 + index * 28
-        const medal = medals[entry.rank - 1]
-        view.ctx.fillStyle = entry.mine ? '#ffe59a' : '#fff1cf'
-        view.ctx.fillRect(left, middle - 12, width, 24)
-        view.text(`${tied ? '并列' : ''}第${entry.rank}名`, left + 35, middle, 14, medal?.rim ?? ink, 66)
-        if (entry.mine) view.text('我', left + 82, middle, 14, '#235d40')
-        view.text(scoreLine(entry), left + 194, middle, 14, ink, width - 98)
-      })
+      rows.push(...standingRows(board, entry => openTeam(modal, config.date, entry, render)))
     } else {
-      view.text(failed ? '榜单暂不可用，仍可挑战' : '榜单加载中，可以先开局', center, top + 249, 16, muted, width)
-      if (failed) view.button('重试榜单', center - 57, top + 269, 114, 44, load, '#fff1cf')
+      rows.push(notice(failed ? '榜单暂不可用，仍可挑战' : '榜单加载中，可以先开局'))
     }
-    const footer = top + 322
-    if (pages > 1) {
-      if (page > 0) view.button('上页', left, footer, 62, 46, () => page--, '#ffe6ad')
-      if (page + 1 < pages) view.button('下页', left + width - 62, footer, 62, 46, () => page++, '#ffe6ad')
-    }
-    view.button('一起挑战', center - 79, footer, 158, 46, start)
+    modal.showRows(`每日挑战 · ${config.date}`, rows, {
+      actions: [
+        { label: '一起挑战', run: start },
+        ...(failed ? [{ label: '重试榜单', run: load }] : []),
+      ],
+      fixedRows: fixed,
+    })
+    current = modal.currentPage()
   }
-  modal.showRows(`每日挑战 · ${config.date}`, [{ height: 370, draw }])
-  const current = modal.currentPage()
   function load(): void {
     failed = false
+    render()
+    const active = current
     void call<'ranking'>({ action: 'ranking', date: config.date }).then(result => {
-      if (!current()) return
+      if (!active()) return
       if (result.date !== config.date || result.version !== config.version) {
         failed = true
+        render()
         return
       }
       board = result
+      render()
     }).catch(() => {
-      if (current()) failed = true
+      if (active()) {
+        failed = true
+        render()
+      }
     })
   }
   load()
