@@ -17,6 +17,7 @@ export type VictoryBoard = {
   remaining: number
   testEnabled: boolean
   myCode: string
+  attackTeam?: Member[]
   mine: VictoryEntry | null
   world: VictoryEntry[]
   friends: VictoryEntry[]
@@ -33,8 +34,8 @@ export type VictoryResult = {
 export type VictoryOperations = {
   victoryBoard: [object, VictoryBoard]
   victoryWechat: [{ cloudID: string }, VictoryEntry[]]
-  victoryPublish: [{ game: Game }, VictoryBoard]
+  victoryPublish: [{ game?: Game }, VictoryBoard]
   victoryFriend: [{ code: string }, VictoryBoard]
   victoryBonus: [{ requestId: string; isEnded: true }, VictoryBoard]
-  victoryFight: [{ game: Game; code: string; revision: number; requestId: string }, VictoryResult]
+  victoryFight: [{ game?: Game; code: string; revision: number; requestId: string }, VictoryResult]
 }

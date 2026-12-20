@@ -3,7 +3,7 @@ import type { Game } from '../../src/game/rules.js'
 import type { VictoryBoard, VictoryEntry } from '../../src/online/victory/protocol.js'
 import { requireThat } from '../core/check.js'
 import { defenses, type Store } from '../core/store.js'
-import { official } from '../ordinary.js'
+import { official, recentVictory } from '../ordinary.js'
 import { boardKey, capacity, lifetime, order, scoped, type Defense, type Profile } from './records.js'
 
 export function friendCode(value: unknown): string {
@@ -11,7 +11,21 @@ export function friendCode(value: unknown): string {
   return value.trim().toUpperCase()
 }
 
-export async function winningTeam(store: Store, input: Game) {
+export async function ownDefense(store: Store, player: Profile): Promise<Defense | undefined> {
+  if (!player.revision) return
+  const defense = await store.read('victoryDefense', scoped(player.code))
+  if (defense?.owner === store.owner && defense.board === boardKey && defense.code === player.code &&
+    defense.revision === player.revision && defense.expiresAt > store.now) return defense
+}
+
+export async function winningTeam(store: Store, player: Profile | undefined, input?: Game) {
+  if (input === undefined) {
+    const game = await recentVictory(store)
+    if (game) return game.team
+    const defense = player && await ownDefense(store, player)
+    requireThat(defense, 'FORBIDDEN', '请先在普通冒险通关一次')
+    return defense.team
+  }
   const { game, battle } = await official(store, input)
   requireThat(battle.result === '胜利', 'FORBIDDEN', '需要普通冒险通关阵容')
   return game.team
@@ -39,12 +53,25 @@ export async function addFriend(store: Store, input: string): Promise<void> {
   await store.write('victoryProfile', scoped(store.owner), { ...player, friends: [...player.friends, code] })
 }
 
-export async function publish(store: Store, input: Game): Promise<void> {
-  const team = await winningTeam(store, input)
-  const key = scoped(store.personal(input.id))
+export async function publish(store: Store, input?: Game): Promise<void> {
+  if (input !== undefined) {
+    const result = await official(store, input)
+    requireThat(result.battle.result === '胜利', 'FORBIDDEN', '需要普通冒险通关阵容')
+    return publishVictory(store, result.game)
+  }
+  const game = await recentVictory(store)
+  if (game) return publishVictory(store, game)
+  const player = await store.read('victoryProfile', scoped(store.owner))
+  requireThat(player && await ownDefense(store, player), 'FORBIDDEN', '请先在普通冒险通关一次')
+}
+
+export async function publishVictory(store: Store, game: Game): Promise<void> {
+  const key = scoped(store.personal(game.id))
   const previous = await store.read('victoryPublished', key)
+  const recent = await store.read('latestVictory', store.owner)
+  requireThat(!recent || recent.runId === game.id, 'CONFLICT', '已有更新的通关阵容，请刷新榜单')
   const player = await profile(store)
-  if (previous) {
+  if (previous && (!previous.expiresAt || previous.expiresAt > store.now)) {
     requireThat(previous.revision === player.revision, 'CONFLICT', '已发布更新的阵容，请刷新榜单')
     return
   }
@@ -52,22 +79,21 @@ export async function publish(store: Store, input: Game): Promise<void> {
   const revision = player.revision + 1
   const expiresAt = store.now + lifetime
   const defense: Defense = {
-    board: boardKey, order: order(code, 0), owner: store.owner, code, revision, defenses: 0, expiresAt, team,
+    board: boardKey, order: order(code, 0), owner: store.owner, code, revision, defenses: 0, expiresAt, team: game.team,
   }
   await store.write('victoryDefense', scoped(code), defense, expiresAt)
   await store.write('victoryProfile', scoped(store.owner), { ...player, revision })
-  await store.write('victoryPublished', key, { revision }, expiresAt)
+  await store.write('victoryPublished', key, { revision, expiresAt }, expiresAt)
 }
 
 export function publicEntry({ code, revision, defenses, expiresAt, team, mine, friend }: VictoryEntry): VictoryEntry {
   return { code, revision, defenses, expiresAt, team, mine, friend }
 }
 
-export async function standings(player: Profile): Promise<Pick<VictoryBoard, 'world' | 'friends' | 'mine' | 'myCode'>> {
-  const [world, friends, own] = await Promise.all([
+export async function standings(player: Profile, own?: Defense): Promise<Pick<VictoryBoard, 'world' | 'friends' | 'mine' | 'myCode'>> {
+  const [world, friends] = await Promise.all([
     defenses(boardKey, capacity),
     defenses(boardKey, capacity, player.friends.map(scoped)),
-    defenses(boardKey, 1, [scoped(player.code)]),
   ])
   const now = Date.now()
   const active = (row: Defense) => row.board === boardKey && row.expiresAt > now
@@ -76,7 +102,7 @@ export async function standings(player: Profile): Promise<Pick<VictoryBoard, 'wo
   })
   return {
     myCode: player.code,
-    mine: own[0] && active(own[0]) ? entry(own[0]) : null,
+    mine: own && active(own) ? entry(own) : null,
     world: world.filter(active).map(entry),
     friends: friends.filter(active).map(entry),
   }

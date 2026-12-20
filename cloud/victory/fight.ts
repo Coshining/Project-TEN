@@ -41,10 +41,11 @@ export async function fight(store: Store, request: TenRequest<'victoryFight'>): 
   requireThat(player?.code !== code, 'FORBIDDEN', '不能挑战自己的阵容')
   const defense = await store.read('victoryDefense', scoped(code))
   requireThat(defense && defense.expiresAt > store.now, 'EXPIRED', '防守阵容已过期，请刷新榜单')
+  requireThat(defense.owner !== store.owner, 'FORBIDDEN', '不能挑战自己的阵容')
   requireThat(defense.board === boardKey && defense.revision === revision, 'CONFLICT', '防守阵容已更新，请刷新榜单')
   const quota = await allowance(store)
   requireThat(quota.remaining > 0, 'LIMIT', '今日挑战次数已用完')
-  const team = await winningTeam(store, request.game)
+  const team = await winningTeam(store, player, request.game)
   const opponent = defense.team
   const battle = duel(team, opponent)
   const remaining = quota.remaining - 1

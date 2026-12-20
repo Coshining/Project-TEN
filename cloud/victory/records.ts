@@ -15,7 +15,7 @@ export type VictoryRecords = {
   victoryProfile: Profile
   victoryCode: { assigned: true }
   victoryDefense: Defense
-  victoryPublished: { revision: number }
+  victoryPublished: { revision: number; expiresAt: number }
   victoryAllowance: Allowance
   victoryBonus: { date: string }
   victoryReceipt: Receipt
