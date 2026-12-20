@@ -11,8 +11,9 @@ type Content = {
   title: string
   body: { lines: string[] } | { rows: ModalRow[] }
   actions: Action[]
-  layout?: { pages: ModalRow[][]; bodyHeight: number }
+  layout?: { pages: ModalRow[][]; bodyHeight: number; totalHeight: number; scrollable: boolean }
   page: number
+  scrollOffset: number
 }
 
 const inset = 32
@@ -44,24 +45,11 @@ function wrap(ctx: CanvasRenderingContext2D, lines: string[], width: number): Mo
 
 function paginate(rows: ModalRow[], available: number) {
   const total = rows.reduce((sum, row) => sum + row.height, 0)
-  if (total <= available) return { pages: [rows], bodyHeight: Math.max(lineHeight, total) }
-
-  const pages: ModalRow[][] = []
-  let page: ModalRow[] = []
-  let used = 0
-  let bodyHeight = 0
-  for (const row of rows) {
-    if (page.length && used + row.height > available - controlStep) {
-      pages.push(page)
-      page = []
-      used = 0
-    }
-    page.push(row)
-    used += row.height
-    bodyHeight = Math.max(bodyHeight, used)
+  if (total <= available) return {
+    pages: [rows], bodyHeight: Math.max(lineHeight, total), totalHeight: total, scrollable: false,
   }
-  pages.push(page)
-  return { pages, bodyHeight }
+  return { pages: [rows], bodyHeight: Math.max(lineHeight, available), totalHeight: total, scrollable: true }
+
 }
 
 export class Modal {
@@ -71,12 +59,12 @@ export class Modal {
 
   show(title: string, lines: string[], actions: Action[] = []): void {
     this.invalidate?.()
-    this.content = { title, body: { lines: lines.slice() }, actions: actions.slice(), page: 0 }
+    this.content = { title, body: { lines: lines.slice() }, actions: actions.slice(), page: 0, scrollOffset: 0 }
   }
 
   showRows(title: string, rows: ModalRow[]): void {
     this.invalidate?.()
-    this.content = { title, body: { rows: rows.slice() }, actions: [], page: 0 }
+    this.content = { title, body: { rows: rows.slice() }, actions: [], page: 0, scrollOffset: 0 }
   }
 
   close(): void {
@@ -113,7 +101,7 @@ export class Modal {
       const rows = 'rows' in body ? body.rows : wrap(ctx, body.lines, innerWidth)
       content.layout = paginate(rows, available - fixedHeight)
     }
-    const { pages, bodyHeight } = content.layout
+    const { pages, bodyHeight, totalHeight, scrollable } = content.layout
     const pageCount = pages.length
     const pagerHeight = pageCount > 1 ? controlStep : 0
     const cardHeight = fixedHeight + bodyHeight + pagerHeight
@@ -130,13 +118,26 @@ export class Modal {
     ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = '#48291c'
-    let rowTop = top + 76
+    const bodyTop = top + 76
+    const bodyBottom = bodyTop + bodyHeight
+    if (scrollable) {
+      view.scroll(inset, bodyTop, innerWidth, bodyHeight, totalHeight - bodyHeight,
+        () => content.scrollOffset, offset => { content.scrollOffset = offset })
+    }
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(inset, bodyTop, innerWidth, bodyHeight)
+    ctx.clip()
+    let rowTop = bodyTop - content.scrollOffset
     for (const row of pages[content.page]!) {
-      ctx.save()
-      row.draw(view, inset, rowTop, innerWidth)
-      ctx.restore()
+      if (rowTop + row.height >= bodyTop && rowTop <= bodyBottom) {
+        ctx.save()
+        row.draw(view, inset, rowTop, innerWidth)
+        ctx.restore()
+      }
       rowTop += row.height
     }
+    ctx.restore()
     ctx.restore()
 
     const footer = top + 82 + bodyHeight

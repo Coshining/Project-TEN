@@ -2,7 +2,7 @@ import type { TenRequest, VictoryBoard } from '../../src/online/protocol.js'
 import type { VictoryOperations } from '../../src/online/victory/protocol.js'
 import { atomic } from '../core/store.js'
 import { recentVictory } from '../ordinary.js'
-import { addFriend, ownDefense, publish, standings } from './board.js'
+import { addFriend, ownDefense, publish, setDisplayName, standings } from './board.js'
 import { profile } from './publication.js'
 import { allowance, bonus, fight } from './fight.js'
 import { testEnabled, unlimited } from './runtime.js'
@@ -14,6 +14,7 @@ async function board(owner: string, request: BoardRequest, enabled: boolean): Pr
   switch (request.action) {
     case 'victoryPublish': await atomic(owner, store => publish(store, request.game)); break
     case 'victoryFriend': await atomic(owner, store => addFriend(store, request.code)); break
+    case 'victoryName': await atomic(owner, store => setDisplayName(store, request.displayName)); break
     case 'victoryBonus': await atomic(owner, store => bonus(store, request, enabled)); break
   }
   const { player, quota, team, own } = await atomic(owner, async store => {
@@ -24,7 +25,8 @@ async function board(owner: string, request: BoardRequest, enabled: boolean): Pr
   })
   const entries = await standings(player, own)
   const attackTeam = team ?? entries.mine?.team
-  return { ...quota, unlimited, testEnabled: enabled, ...entries, ...(attackTeam ? { attackTeam } : {}) }
+  return { ...quota, unlimited, testEnabled: enabled, displayName: player.displayName, ...entries,
+    ...(attackTeam ? { attackTeam } : {}) }
 }
 
 export function victory(owner: string, request: VictoryRequest, context: unknown) {

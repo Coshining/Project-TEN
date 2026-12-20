@@ -35,6 +35,7 @@ async function perform(owner: string, request: GameRequest, context: unknown) {
     case 'victoryBoard':
     case 'victoryPublish':
     case 'victoryFriend':
+    case 'victoryName':
     case 'victoryBonus':
     case 'victoryFight': return victory(owner, request, context)
   }

@@ -9,6 +9,7 @@ type ClipboardCallbacks = {
   complete: (result?: ClipboardResult) => void
 }
 type ClipboardTask = void | Promise<ClipboardResult | void>
+type UserProfileResult = { userInfo?: { nickName?: string } }
 
 declare const wx: {
   getLaunchOptionsSync?(): Launch
@@ -17,6 +18,11 @@ declare const wx: {
   shareAppMessage?(card: { title: string; query: string; imageUrl: string; fail: () => void }): void | Promise<void>
   getClipboardData?(options: ClipboardCallbacks): ClipboardTask
   setClipboardData?(options: ClipboardCallbacks & { data: string }): ClipboardTask
+  getUserProfile?(options: {
+    desc: string
+    success: (result: UserProfileResult) => void
+    fail: (result?: ClipboardResult) => void
+  }): void
 }
 
 let hidden = false
@@ -95,6 +101,28 @@ export function copyCode(code: string): Promise<void> {
   const clear = () => { if (copying?.task === task) copying = undefined }
   void task.then(clear, clear)
   return task
+}
+
+export function requestWechatName(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (typeof wx === 'undefined' || !wx.getUserProfile) {
+      reject(new Error('当前微信版本不支持昵称授权'))
+      return
+    }
+    try {
+      wx.getUserProfile({
+        desc: '用于显示挑战榜昵称，可随时拒绝并继续使用游戏称号',
+        success: result => {
+          const name = result.userInfo?.nickName?.trim()
+          if (name) resolve(name)
+          else reject(new Error('微信未返回昵称'))
+        },
+        fail: result => reject(clipboardError(result)),
+      })
+    } catch {
+      reject(new Error('昵称授权暂不可用'))
+    }
+  })
 }
 
 const titles: Record<Challenge['kind'], string> = {

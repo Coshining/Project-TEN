@@ -4,6 +4,7 @@ import type { Game } from '../../game/rules.js'
 
 export type VictoryEntry = {
   code: string
+  displayName?: string
   revision: number
   defenses: number
   expiresAt: number
@@ -18,6 +19,7 @@ export type VictoryBoard = {
   unlimited?: boolean
   testEnabled: boolean
   myCode: string
+  displayName?: string
   attackTeam?: Member[]
   mine: VictoryEntry | null
   world: VictoryEntry[]
@@ -37,6 +39,7 @@ export type VictoryOperations = {
   victoryWechat: [{ cloudID: string }, VictoryEntry[]]
   victoryPublish: [{ game?: Game }, VictoryBoard]
   victoryFriend: [{ code: string }, VictoryBoard]
+  victoryName: [{ displayName: string }, VictoryBoard]
   victoryBonus: [{ requestId: string; isEnded: true }, VictoryBoard]
   victoryFight: [{ game?: Game; code: string; revision: number; requestId: string }, VictoryResult]
 }

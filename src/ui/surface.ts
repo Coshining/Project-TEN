@@ -159,6 +159,7 @@ export class Surface {
     const pending = this.pending
     if (!pending || pending.start.identifier !== point.identifier) return
     const original = pending.target
+    if (!original) return
     const current = this.targetAt(point)
     if (!current?.release || !original.release) return
     if (current.release.scope !== original.release.scope || current.release.id !== original.release.id) return
@@ -189,6 +190,7 @@ export class Surface {
       this.pending = { start, target, area, lastY: start.clientY, moved: false }
       return
     }
+    if (!target) return
     this.block()
     target.action()
   }
@@ -201,12 +203,13 @@ export class Surface {
       return
     }
     if (!pending.area) return
+    const area = pending.area
     const point = touches[0]
     const delta = point.clientY - pending.lastY
     if (Math.abs(point.clientY - pending.start.clientY) > 8) pending.moved = true
     if (pending.moved) {
-      const next = pending.area.getOffset() - delta / this.scale
-      pending.area.setOffset(Math.max(0, Math.min(pending.area.maxOffset, next)))
+      const next = area.getOffset() - delta / this.scale
+      area.setOffset(Math.max(0, Math.min(area.maxOffset, next)))
       pending.target = undefined
     }
     pending.lastY = point.clientY
@@ -216,11 +219,12 @@ export class Surface {
     const pending = this.pending
     if (!pending) return
     const point = !touches.length && changedTouches.length === 1 ? changedTouches[0] : undefined
-    const target = point && pending.target && (!pending.area || !pending.moved)
+    const original = pending.target
+    const target = point && original && (!pending.area || !pending.moved)
       ? this.targetAt(point)
       : undefined
     this.pending = undefined
-    if (!target || target !== pending.target) return
+    if (!target || target !== original) return
     this.block()
     target.action()
   }

@@ -30,7 +30,8 @@ export async function publishVictory(store: Store, game: Game): Promise<void> {
   const revision = player.revision + 1
   const expiresAt = store.now + lifetime
   const defense: Defense = {
-    board: boardKey, order: order(code, 0), owner: store.owner, code, revision, defenses: 0, expiresAt, team: game.team,
+    board: boardKey, order: order(code, 0), owner: store.owner, code, revision, defenses: 0, expiresAt,
+    team: game.team, ...(player.displayName ? { displayName: player.displayName } : {}),
   }
   await store.write('victoryDefense', scoped(code), defense, expiresAt)
   await store.write('victoryProfile', scoped(store.owner), { ...player, revision, publishedRunId: game.id })

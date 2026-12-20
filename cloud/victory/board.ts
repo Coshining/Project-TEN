@@ -31,6 +31,16 @@ export async function winningTeam(store: Store, player: Profile | undefined, inp
   return game.team
 }
 
+export async function setDisplayName(store: Store, value: string): Promise<void> {
+  requireThat(typeof value === 'string' && value.trim().length >= 1 && value.trim().length <= 20,
+    'INVALID', '微信名长度需为 1 至 20 个字符')
+  const player = await profile(store)
+  await store.write('victoryProfile', scoped(store.owner), { ...player, displayName: value.trim() })
+  const defense = await ownDefense(store, player)
+  if (defense) await store.write('victoryDefense', scoped(player.code),
+    { ...defense, displayName: value.trim() }, defense.expiresAt)
+}
+
 export async function addFriend(store: Store, input: string): Promise<void> {
   const code = friendCode(input)
   requireThat(await store.read('victoryCode', scoped(code)), 'NOT_FOUND', '未找到该擂友码')
@@ -53,8 +63,8 @@ export async function publish(store: Store, input?: Game): Promise<void> {
   requireThat(player && await ownDefense(store, player), 'FORBIDDEN', '请先在普通冒险通关一次')
 }
 
-export function publicEntry({ code, revision, defenses, expiresAt, team, mine, friend }: VictoryEntry): VictoryEntry {
-  return { code, revision, defenses, expiresAt, team, mine, friend }
+export function publicEntry({ code, revision, defenses, expiresAt, team, mine, friend, displayName }: VictoryEntry): VictoryEntry {
+  return { code, revision, defenses, expiresAt, team, mine, friend, ...(displayName ? { displayName } : {}) }
 }
 
 export async function standings(player: Profile, own?: Defense): Promise<Pick<VictoryBoard, 'world' | 'friends' | 'mine' | 'myCode'>> {
@@ -65,7 +75,8 @@ export async function standings(player: Profile, own?: Defense): Promise<Pick<Vi
   const now = Date.now()
   const active = (row: Defense) => row.board === boardKey && row.expiresAt > now
   const entry = (row: Defense): VictoryEntry => publicEntry({
-    ...row, mine: row.code === player.code, friend: player.friends.includes(row.code),
+    ...row,
+    mine: row.code === player.code, friend: player.friends.includes(row.code),
   })
   return {
     myCode: player.code,
