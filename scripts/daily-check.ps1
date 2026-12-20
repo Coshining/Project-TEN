@@ -4,7 +4,8 @@
 $sdk = @'
 import assert from 'node:assert/strict'
 import type { Binding, Ranking } from '../cloud/core/store.ts'
-type Row = { value: Binding | Ranking }
+import type { DailyConfig } from '../src/online/protocol.ts'
+type Row = { value: Binding | Ranking | DailyConfig }
 type Filter = {
   'value.board'?: string
   'value.kind'?: string
@@ -87,23 +88,26 @@ console.log('PASS tied retry + idempotence')
 await store.write('score', bestKey, legacy)
 assert.equal((await submitDaily(store, await play('tie', targets))).progress, 'tied')
 assert.deepEqual(await store.read('score', bestKey), restored)
-const better = { ...legacy, seconds: 14, order: legacy.order - 4e9 }
-await store.write('score', bestKey, better)
-assert.equal((await submitDaily(store, await play('lower', targets))).progress, 'kept')
-assert.deepEqual(await store.read('score', bestKey), better)
+await store.write('score', bestKey, legacy)
+const lower = await play('lower', [0, 0, 0, 0, 0, 0, 0, 0, 1, 0])
+const kept = await submitDaily(store, lower)
+assert.equal(kept.score.seconds, 17)
+assert.equal(kept.progress, 'kept')
+assert.deepEqual(await store.read('score', bestKey), legacy)
 const lost = await play('lost', [0, 1, 1, 0, 1, 0, 6, 4, 4, 6])
 assert.equal((await submitDaily(store, lost)).progress, undefined)
-assert.deepEqual(await store.read('score', bestKey), better)
-await store.write('score', bestKey, { ...legacy, seconds: 16, order: legacy.order + 4e9 })
+assert.deepEqual(await store.read('score', bestKey), legacy)
+docs.delete(digest(`score:${bestKey}`))
+await submitDaily(store, await play('slower', [0, 0, 0, 0, 0, 0, 0, 0, 1, 0]))
 assert.equal((await submitDaily(store, await play('higher', targets))).progress, 'improved')
 assert.deepEqual(await store.read('score', bestKey), restored)
-console.log('PASS improved / tied / kept / loss')
+console.log('PASS improved / tied / kept (17s vs 15s) / loss')
 
 const open = (owner = store.owner) => ranking(owner, config.date)
 await open()
 assert.equal(scans, 0)
 await store.write('score', bestKey, legacy)
-for (const id of ['tie', 'higher', 'lower']) docs.delete(digest(`run:local:${id}`))
+for (const id of ['tie', 'higher']) docs.delete(digest(`run:local:${id}`))
 const original = await store.read('run', store.personal(game.id))
 assert(original?.kind === 'daily' && original.game)
 await store.write('run', store.personal(game.id), { ...original, game: { ...original.game, team: [] } })
@@ -120,6 +124,7 @@ assert.equal(scans, 1)
 console.log('PASS legacy run -> public #1 + personal best, one lookup')
 
 await store.write('score', bestKey, legacy)
+const better = { ...legacy, seconds: 14, order: legacy.order - 4e9 }
 hook.afterScan = () => docs.set(digest(`score:${bestKey}`), { value: { ...better, team } })
 const raced = await open()
 delete hook.afterScan
@@ -127,6 +132,15 @@ assert.equal(raced.best?.seconds, 14)
 assert.deepEqual(raced.leaders[0], raced.best)
 assert.deepEqual(await store.read('score', bestKey), { ...better, team })
 console.log('PASS concurrent improvement wins')
+
+await store.write('score', bestKey, { ...legacy, hp: 634, maxHp: 1470 })
+assert.equal((await open()).best?.team, undefined)
+await store.write('score', bestKey, legacy)
+docs.delete(digest(`run:local:${game.id}`))
+await store.write('run', `other:${game.id}`, original)
+assert.equal((await open()).best?.team, undefined)
+assert.deepEqual(await store.read('score', bestKey), legacy)
+console.log('PASS mismatched raw HP, wrong owner and slower runs rejected')
 '@
 
 Push-Location -LiteralPath $root
