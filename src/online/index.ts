@@ -4,10 +4,11 @@ import { track, trackGame } from '../ops/index.js'
 import type { Session } from '../session/index.js'
 import type { View } from '../ui/kit.js'
 import type { Modal } from '../ui/modal.js'
-import { call, enabled } from './client.js'
+import { enabled } from './client.js'
 import { preserve, readEntry, type Entry, type Ticket } from './platform/backup.js'
+import { ShareName } from './platform/share-name.js'
 import { CloudProgress } from './platform/sync.js'
-import { invitations, onBackground, requestWechatName } from './platform/wechat.js'
+import { invitations, onBackground } from './platform/wechat.js'
 import { DuelPlayback } from './playback.js'
 import type { DuelResult, VictoryResult } from './protocol.js'
 import { Finals } from './screens/finals.js'
@@ -26,7 +27,7 @@ export class Online {
   private currentId: string
   private resumeOriginal?: () => void
   private uncertain = false
-  private shareNameResolved = false
+  private readonly shareName = new ShareName()
   onEnter?: () => void
 
   constructor(
@@ -109,6 +110,7 @@ export class Online {
   }
 
   pause(): void {
+    this.shareName.cancel()
     this.lobby.cancel()
     this.playback = undefined
     this.finals?.pause()
@@ -120,6 +122,7 @@ export class Online {
   }
 
   checkClosed(): void {
+    this.shareName.checkClosed()
     this.lobby.checkClosed()
   }
 
@@ -154,16 +157,9 @@ export class Online {
       this.lobby.shareResult(game, kind)
       return
     }
-    if (this.shareNameResolved) {
-      this.lobby.shareResult(game, kind)
-      return
-    }
-    this.shareNameResolved = true
-    void requestWechatName().then(displayName => {
-      return call<'victoryName'>({ action: 'victoryName', displayName })
-    }).catch(() => undefined).then(() => {
-      this.lobby.shareResult(game, kind)
-    })
+    this.shareName.start(this.modal,
+      () => this.session.game === game && this.session.phase === 'result' && !this.competitive && !this.replaying,
+      () => this.lobby.shareResult(game, kind))
   }
 
   menu(): void {
@@ -254,6 +250,7 @@ export class Online {
   }
 
   private reset(entry?: Entry): void {
+    this.shareName.cancel()
     this.lobby.cancel()
     this.playback = undefined
     this.finals = undefined
