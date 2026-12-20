@@ -49,7 +49,7 @@ type Operations = VictoryOperations & {
   enroll: [{ date: string; runId: string }, DailyConfig]
   submitDaily: [{ game: Game }, DailyResult]
   ranking: [{ date: string }, DailyBoard]
-  create: [{ kind: ChallengeKind; game: Game }, Challenge]
+  create: [{ kind: ChallengeKind; game: Game; publish?: true }, Challenge]
   lookup: [{ key: string }, Challenge]
   start: [{ key: string; runId: string; revision?: number }, Challenge]
   submitDuel: [{ game: Game }, DuelResult]

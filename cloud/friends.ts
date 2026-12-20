@@ -5,6 +5,7 @@ import type { Challenge, DuelResult, Match, TenRequest } from '../src/online/pro
 import { completed, extendsGame, requireThat, runId } from './core/check.js'
 import { digest, type Host, type Store } from './core/store.js'
 import { official } from './ordinary.js'
+import { publishVictory } from './victory/board.js'
 
 const challengeLifetime = 7 * 86400000
 const replayLifetime = 30 * 86400000
@@ -51,12 +52,15 @@ export async function create(store: Store, request: TenRequest<'create'>): Promi
   requireThat(kind === 'blind' || kind === 'arena' || kind === 'rescue', 'INVALID', '无效的挑战类型')
   const { game, battle } = await official(store, request.game)
   requireThat(kind !== 'rescue' || battle.result !== '胜利', 'FORBIDDEN', '只有未通关的普通冒险可以求助')
+  const publish = kind === 'arena' && request.publish === true
+  requireThat(!publish || battle.result === '胜利', 'FORBIDDEN', '只有普通冒险通关阵容可以公开上榜')
   const key = store.personal(`${game.id}:${kind}`)
   const previous = await store.read('published', key)
   if (previous) {
     const active = await store.read('challenge', previous.id)
     if (active && active.owner === store.owner && active.game.id === game.id &&
       active.card.kind === kind && active.card.version === version && active.card.expiresAt > store.now) {
+      if (publish) await publishVictory(store, game)
       return active.card
     }
   }
@@ -67,6 +71,7 @@ export async function create(store: Store, request: TenRequest<'create'>): Promi
   const card: Challenge = kind === 'arena' ? {
     ...base, kind, team: game.team, star: representative(game, battle), defenses: 0, revision: 1,
   } : { ...base, kind }
+  if (publish) await publishVictory(store, game)
   await store.write('challenge', id, { owner: store.owner, game, card }, card.expiresAt)
   await store.write('code', code, { id }, card.expiresAt)
   await store.write('published', key, { id }, card.expiresAt)
