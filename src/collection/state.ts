@@ -61,12 +61,17 @@ export function grantReward(
     if (!ledger.base || game.tutorial || !claim || !verified) return
     if (!sameReward(claim, verified) || verified.receipt !== claim.receipt) return
     if (!cleared(game)) return
+    return {
+      collection, ledger: { ...ledger, party: true },
+      response: { ...response, granted: true }, discoveries: emptyDiscoveries(),
+    }
   }
-  const found = kind === 'base' ? discover(collection, game) : { collection, discoveries: emptyDiscoveries() }
-  const materials = found.collection.materials + (kind === 'base' ? economy.base : 0)
+  const found = discover(collection, game)
+  const payout = { base: economy.base, bonus: found.bonus }
+  const materials = found.collection.materials + payout.base
   return {
     collection: { ...found.collection, materials },
-    ledger: { ...ledger, [kind]: true },
+    ledger: { ...ledger, base: true, payout },
     response: { runId, granted: true, materials },
     discoveries: found.discoveries,
   }

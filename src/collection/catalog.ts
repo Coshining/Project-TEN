@@ -53,7 +53,7 @@ function unseen<Item>(known: Item[], found: Item[]): Item[] {
   return [...new Set(found)].filter(item => !known.includes(item))
 }
 
-export function discover(previous: Collection, game: Game): { collection: Collection; discoveries: Discoveries } {
+export function discover(previous: Collection, game: Game): { collection: Collection; discoveries: Discoveries; bonus: number } {
   const foundForms: Form[] = []
   const foundTraits: Species[] = []
   for (const member of game.team) {
@@ -77,7 +77,7 @@ export function discover(previous: Collection, game: Game): { collection: Collec
     innate: [...previous.innate, ...discoveries.innate],
     traits: [...previous.traits, ...discoveries.traits],
   }
-  return { collection, discoveries }
+  return { collection, discoveries, bonus }
 }
 
 export function village(collection: Collection, action: VillageAction): Collection {

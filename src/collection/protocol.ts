@@ -29,9 +29,12 @@ export type Collection = Discoveries & {
   display: (Exhibit | null)[]
 }
 
+export type MaterialPayout = { base: number; bonus: number }
+
 export type RunLedger = {
   runId: string
   base: boolean
+  payout?: MaterialPayout
   party: boolean
   partyStarted: boolean
 }
