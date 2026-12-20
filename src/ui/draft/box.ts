@@ -91,7 +91,7 @@ export function instructions(modal: Modal): void {
   ])
 }
 
-export function drawBoxScreen(view: View, modal: Modal, time: number, open: () => void): void {
+export function drawBoxScreen(view: View, time: number, open: () => void): void {
   const { ctx, width, top, bottom } = view
   const center = width / 2
   const start = top + 48
@@ -112,7 +112,6 @@ export function drawBoxScreen(view: View, modal: Modal, time: number, open: () =
   view.hit(center - 88 * scale, middle - 53 * scale, 176 * scale, 176 * scale, open)
 
   const controls = bottom - 64 - 92
-  view.button('点击开箱', center - 143, controls, 209, 54, open)
-  view.button('玩法', center + 76, controls, 67, 54, () => instructions(modal), vanilla)
+  view.button('点击开箱', center - 110, controls, 220, 54, open)
   view.text('点队员融合，点加入组队', center, controls + 76, 16, ink)
 }

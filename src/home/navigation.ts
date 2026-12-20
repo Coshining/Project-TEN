@@ -174,7 +174,6 @@ export class Navigation {
       const hint = competitive ? '竞技进度已保留。请先返回原局，再进行广告试玩。' : '联网菜单可查看云存档和对战选项。'
       this.modal.show('更多', [hint], [
         { label: competitive ? '竞技菜单' : '联网菜单', run: () => this.online.menu() },
-        { label: '玩法说明', run: this.actions.help },
         ...(competitive ? [] : [{ label: '广告测试', run: this.previewAds }]),
       ])
       return
@@ -184,7 +183,6 @@ export class Navigation {
       '当前使用本地存档，未启用云存档与联网对战。',
     ], [
       { label: '本局战绩', run: this.actions.history },
-      { label: '玩法说明', run: this.actions.help },
       ...(adPreview ? [{ label: '广告测试', run: this.previewAds }] : []),
     ])
   }

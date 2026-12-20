@@ -107,7 +107,7 @@ function drawScene(timeMs: number): void {
   audio.scene('draft')
   switch (session.phase) {
     case 'box':
-      drawBoxScreen(view, modal, sceneryTime, () => assign(0))
+      drawBoxScreen(view, sceneryTime, () => assign(0))
       if (online.competitive) view.button('竞技菜单', 90, view.bottom - 50, 180, 44, () => online.menu())
       else drawMenu()
       break
