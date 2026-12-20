@@ -126,7 +126,7 @@ export async function sweepExpired(): Promise<void> {
     for (const { ref, category } of expired) {
       if (category === 'run') await ref.set({ data: { value: { kind: 'retired' } } })
       else if (['challenge', 'code', 'published', 'replay', 'history', 'victoryDefense',
-        'victoryPublished', 'victoryReceipt', 'victoryBonus'].includes(category)) await ref.remove()
+        'victoryPublished', 'victoryReceipt', 'victoryReplay', 'victoryBonus'].includes(category)) await ref.remove()
     }
   })
   if (data.length === 12) nextSweep = now + 1000

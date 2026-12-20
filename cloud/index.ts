@@ -9,6 +9,7 @@ import { handleRewards } from './rewards/index.js'
 import { publicEntry } from './victory/board.js'
 import { victory, type VictoryRequest } from './victory/index.js'
 import { wechatBoard } from './victory/wechat.js'
+import { replayVictory } from './victory/fight.js'
 
 type GameRequest = Exclude<TenRequest, CollectionRequest>
 type TransactionRequest = Exclude<GameRequest, VictoryRequest | { action: 'submitDaily' | 'ranking' | 'victoryWechat' }>
@@ -24,7 +25,10 @@ async function dispatch(store: Store, request: TransactionRequest): Promise<TenD
     case 'start': return start(store, request)
     case 'submitDuel': return submitDuel(store, request.game)
     case 'history': return history(store)
-    case 'replay': return replay(store, request.runId)
+    case 'replay': {
+      try { return await replay(store, request.runId) }
+      catch { return replayVictory(store, request.runId) }
+    }
     default: throw new Refusal('INVALID', '未知操作')
   }
 }

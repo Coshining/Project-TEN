@@ -1,3 +1,5 @@
+import type { Battle } from '../../src/combat/types.js'
+import type { Match } from '../../src/online/protocol.js'
 import type { VictoryEntry, VictoryResult } from '../../src/online/victory/protocol.js'
 import { version } from '../../src/game/rules.js'
 import { namespace } from './runtime.js'
@@ -19,6 +21,13 @@ export type VictoryRecords = {
   victoryAllowance: Allowance
   victoryBonus: { date: string }
   victoryReceipt: Receipt
+  victoryReplay: {
+    match: Match
+    team: VictoryEntry['team']
+    opponent: VictoryEntry['team']
+    battle: Battle
+    owner: string
+  }
 }
 
 export function scoped(key: string): string {

@@ -1,6 +1,6 @@
 import { duel } from '../../src/combat/index.js'
 import { version } from '../../src/game/rules.js'
-import type { TenRequest, VictoryResult } from '../../src/online/protocol.js'
+import type { DuelResult, Match, TenRequest, VictoryResult } from '../../src/online/protocol.js'
 import { requireThat, runId } from '../core/check.js'
 import { digest, type Store } from '../core/store.js'
 import { beijing } from '../daily.js'
@@ -61,5 +61,38 @@ export async function fight(store: Store, request: TenRequest<'victoryFight'>): 
   await store.write('victoryReceipt', key, {
     fingerprint, version, team, opponent, defenses, remaining,
   }, store.now + lifetime)
+  const match: Match = {
+    runId: runId(request.requestId), challengeId: code, kind: 'arena', revision,
+    role: 'attacker', result: battle.result, settledAt: store.now,
+    outcome: battle.result === '胜利' ? 'captured' : battle.result === '失败' ? 'defended' : 'draw',
+    leaderboard: true,
+  }
+  const alias = `V.${digest(request.requestId)}`
+  const defender: Match = { ...match, runId: alias, role: 'defender', result: `守方 · 攻方${battle.result}` }
+  const attackerHistory = (await store.read('history', store.owner))?.matches ?? []
+  const defending = (await store.read('history', defense.owner))?.matches ?? []
+  const record = async (owner: string, row: Match, rows: Match[]): Promise<void> => {
+    const others = rows.filter(item => item.runId !== row.runId)
+    await store.write('history', owner, { matches: [row, ...others.slice(0, 29)] }, store.now + lifetime)
+  }
+  await record(store.owner, match, attackerHistory)
+  await record(defense.owner, defender, defending)
+  await store.write('victoryReplay', store.personal(match.runId),
+    { match, team, opponent, battle, owner: store.owner }, store.now + lifetime)
+  await store.write('victoryReplay', `${defense.owner}:${alias}`,
+    { match: defender, team, opponent, battle, owner: defense.owner }, store.now + lifetime)
   return { team, opponent, battle, defenses, remaining }
+}
+
+export async function replayVictory(store: Store, id: string): Promise<DuelResult> {
+  const saved = await store.read('victoryReplay', store.personal(id))
+  requireThat(saved?.owner === store.owner, 'NOT_FOUND', '未找到本人已结算的对战')
+  requireThat(saved.match.settledAt + lifetime > store.now, 'EXPIRED', '对战记录已过期')
+  return {
+    ...saved.match,
+    team: saved.team,
+    opponent: saved.opponent,
+    battle: saved.battle,
+    result: saved.battle.result,
+  }
 }
