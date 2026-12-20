@@ -3,10 +3,11 @@ import type { Game } from '../../game/rules.js'
 import { reserveRunId } from '../../session/index.js'
 import type { Modal } from '../../ui/modal.js'
 import { call, enabled } from '../client.js'
-import { boardRows, canPreviewBonus, inspectTeam, showResult, type Tab } from './board.js'
+import { boardRows, canPreviewBonus, inspectTeam, showResult, tabNames, type Tab } from './board.js'
 import { friendCodes } from './friends.js'
 import { confirmPublish } from './lineup.js'
 import type { VictoryBoard, VictoryEntry } from './protocol.js'
+import { loadWechatBoard, openWechatSettings } from './wechat.js'
 
 type Request<Value> = {
   title: string
@@ -43,6 +44,8 @@ export function showVictoryBoard(
   let board: VictoryBoard
   let tab: Tab = 'world'
   let page = 0
+  let wechat: VictoryEntry[] = []
+  let wechatError = ''
   const local = cleared(game)
   const payload = local ? { game } : {}
   const prepare = local ? () => save(game) : undefined
@@ -61,19 +64,49 @@ export function showVictoryBoard(
     ], actions)
   }
 
+  function entries(): VictoryEntry[] {
+    return tab === 'wechat' ? wechat : board[tab]
+  }
+
+  async function loadWechat(): Promise<void> {
+    wechat = []
+    wechatError = ''
+    modal.show('微信好友', ['正在获取同玩互动好友的守擂队伍…'], [
+      { label: '世界榜', run: () => switchTab('world') },
+      { label: '擂友榜', run: () => switchTab('friends') },
+    ])
+    const current = modal.currentPage()
+    try {
+      const [list, latest] = await Promise.all([loadWechatBoard(), call<'victoryBoard'>({ action: 'victoryBoard' })])
+      if (!current()) return
+      wechat = list
+      board = latest
+    } catch (error) {
+      if (!current()) return
+      wechatError = error instanceof Error ? error.message : '微信好友榜暂时不可用，请手动刷新。'
+    }
+    show()
+  }
+
+  function switchTab(next: Tab): void {
+    tab = next
+    page = 0
+    if (tab === 'wechat') void loadWechat()
+    else show()
+  }
+
   function show(): void {
-    modal.showRows(tab === 'world' ? '对战大厅 · 世界榜' : '对战大厅 · 擂友榜', boardRows(board, tab, page, {
+    const error = tab === 'wechat' ? wechatError : ''
+    const settings = error.includes('授权') ? openWechatSettings : undefined
+    const state = { tab, index: page, entries: entries(), error, settings }
+    modal.showRows(`对战大厅 · ${tabNames[tab]}`, boardRows(board, state, {
       invitations: options.invitations,
-      switchTab: next => {
-        tab = next
-        page = 0
-        show()
-      },
+      switchTab,
       turn: next => {
         page = next
         show()
       },
-      inspect, publish, refresh,
+      inspect, publish, refresh: tab === 'wechat' ? loadWechat : refresh,
       codes: () => friendCodes(modal, board.myCode, confirmFriend, show),
     }))
   }
@@ -144,6 +177,9 @@ export function showVictoryBoard(
           send: () => call<'victoryFight'>({ action: 'victoryFight', ...payload, code, revision, requestId }),
           accept: result => {
             board.remaining = result.remaining
+            for (const item of wechat) {
+              if (item.code === code && item.revision === revision) item.defenses = result.defenses
+            }
             showResult(modal, result, refresh)
           },
           back: refresh,
@@ -156,7 +192,7 @@ export function showVictoryBoard(
     const back = { label: '返回', run: () => inspect(entry) }
     if (!canPreviewBonus(board)) {
       modal.show('今日次数已用完', [
-        '世界榜与擂友榜每天共用 1 次免费挑战。', '额外挑战暂未开放，明天再来吧。',
+        '所有榜单每天共用 1 次免费挑战。', '额外挑战暂未开放，明天再来吧。',
       ], [back, { label: '刷新榜单', run: refresh }])
       return
     }
@@ -167,7 +203,7 @@ export function showVictoryBoard(
         send: () => call<'victoryBonus'>({ action: 'victoryBonus', requestId, isEnded: true }),
         accept: result => {
           board = result
-          const current = board[tab].find(item => item.code === entry.code)
+          const current = entries().find(item => item.code === entry.code)
           if (current) inspect(current)
           else show()
         },
@@ -175,7 +211,7 @@ export function showVictoryBoard(
       })
     }
     modal.show('测试 · 模拟完播', [
-      '两榜共用的每日免费次数已用完。', '仅模拟，不播放广告。每次完播解锁 1 次挑战，中途退出不加次。',
+      '各榜共用的每日免费次数已用完。', '仅模拟，不播放广告。每次完播解锁 1 次挑战，中途退出不加次。',
     ], [{ label: '中途退出', run: back.run }, { label: '模拟完播', run: finish }])
   }
 
