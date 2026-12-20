@@ -41,6 +41,7 @@ export function verdict(match: Match): string {
 }
 
 export function outcome(match: Match): string {
+  if (match.leaderboard) return match.role === 'defender' ? '榜单守擂' : '榜单攻擂'
   if (match.role === 'defender' && match.outcome === 'captured') return '擂台已被攻方接管'
   return outcomes[match.outcome]
 }

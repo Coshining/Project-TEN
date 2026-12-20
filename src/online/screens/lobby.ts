@@ -6,10 +6,11 @@ import type { Ticket } from '../platform/backup.js'
 import type { CloudProgress } from '../platform/sync.js'
 import { pasteCode } from '../platform/wechat.js'
 import type { Challenge, ChallengeKind, DailyConfig, DuelResult, Match } from '../protocol.js'
-import { blindTitle, cardLines, outcome, verdict } from './labels.js'
+import { showFriends, showOffer } from '../share/cards.js'
+import { cardLines, outcome, verdict } from './labels.js'
 import { showCodeEntry } from './code-entry.js'
 import { showInvitation } from './invitation.js'
-import { showStandings } from './standings.js'
+import { showDaily } from './standings.js'
 
 type Actions = { label: string; run: () => void }[]
 type Navigation = {
@@ -56,7 +57,7 @@ export class Lobby {
     const token = ++this.generation
     const runId = this.session.game.id
     this.waiting = true
-    this.modal.show('同资源竞技', [notice])
+    this.modal.show('正在连接', [notice])
     const active = this.modal.currentPage()
     const current = () => token === this.generation && runId === this.session.game.id && active()
     void work().then(value => {
@@ -69,8 +70,7 @@ export class Lobby {
       const message = error instanceof Error ? error.message : '请检查网络后重试。'
       if (onError) return onError(message)
       this.modal.show('暂时无法完成', [message], [
-        { label: '重试', run: () => this.request(work, accept) },
-        { label: '普通新局', run: () => this.newRun() },
+        { label: '重试', run: () => this.request(work, accept, onError, notice) },
       ])
     })
   }
@@ -122,26 +122,15 @@ export class Lobby {
       if (this.sync.warning) lines.push(`进度尚未同步：${this.sync.warning}`)
       actions.push({ label: '云存档', run: () => this.cloud(game) })
     }
-    this.modal.show('同资源竞技', lines, actions)
+    this.modal.show('更多', lines, actions)
   }
 
   friends(original: Game): void {
     this.cancel()
-    const actions: Actions = [
-      { label: '输入短码', run: () => this.inputCode(() => this.friends(original)) },
-    ]
-    const lines = [
-      `${blindTitle}：同样十只，组完队再揭晓。`,
-      '公开攻擂：先看擂主阵容，再组队。',
-      '榜单挑战：用自己的通关队伍直接打。',
-    ]
-    if (original.phase === 'result') {
-      actions.push(
-        { label: blindTitle, run: () => this.create('blind', original) },
-        { label: '开设擂台', run: () => this.create('arena', original) },
-      )
-    } else lines.push('普通冒险结算后可发起约战，现在可输入短码应战。')
-    this.modal.show('好友约战', lines, actions)
+    const finished = original.phase === 'result'
+    showFriends(this.modal, () => this.inputCode(() => this.friends(original)),
+      finished ? () => this.create('blind', original) : undefined,
+      finished ? () => this.create('arena', original) : undefined)
   }
 
   private inputCode(back: () => void, initial = '', error?: string): void {
@@ -178,10 +167,8 @@ export class Lobby {
   }
 
   private create(kind: ChallengeKind, game: Game, direct = false): void {
-    const publish = direct && kind === 'arena'
     this.request(async () => {
       await this.sync.push(game)
-      if (publish) return call<'create'>({ action: 'create', kind, game, publish: true })
       return call<'create'>({ action: 'create', kind, game })
     }, card => {
       compatible(card)
@@ -192,24 +179,27 @@ export class Lobby {
       this.waiting = true
       showInvitation(this.modal, card, game.id, direct, () => this.generation === token)
     }, message => {
-      const hint = publish ? '本局结算已保留。请到对战大厅查看是否已上榜。' : '本局结算已保留。'
-      this.modal.show('暂未确认邀请', [message, hint], [
+      this.modal.show('暂未确认邀请', [message, '本局结算已保留。'], [
         { label: '重试', run: () => this.create(kind, game, direct) },
       ])
-    }, publish ? '正在发布通关队伍并生成邀请。关闭只停止等待，不会撤回上榜请求。' : undefined)
+    }, '正在生成挑战短码和邀请卡…')
   }
 
   daily(): void {
     this.request(() => call<'daily'>({ action: 'daily' }), config => {
       compatible(config)
-      this.modal.show('每日十只', [config.date, config.rule, '北京时间零点换题，成绩归属开局日。'], [
-        { label: '参加今日题', run: () => this.offer({ kind: 'daily', config }) },
-        { label: '今日榜单', run: () => this.request(
-          () => call<'ranking'>({ action: 'ranking', date: config.date }),
-          board => showStandings(this.modal, board),
-        ) },
-      ])
+      showDaily(this.modal, config, () => {
+        const start = () => this.bind({ kind: 'daily', config })
+        if (!this.navigation.competitive() || this.session.phase === 'result') return start()
+        this.modal.show('替换当前挑战？', ['本次挑战进度将被替换，普通冒险仍会保留。'], [
+          { label: '继续当前局', run: this.navigation.resume }, { label: '进入今日题', run: start },
+        ])
+      })
     })
+  }
+
+  retryDaily(config: DailyConfig): void {
+    this.bind({ kind: 'daily', config })
   }
 
   lookup(key: string, onError?: (message: string) => void): void {
@@ -217,18 +207,8 @@ export class Lobby {
     this.request(() => call<'lookup'>({ action: 'lookup', key }), card => {
       compatible(card)
       if (card.kind === 'rescue' && !this.navigation.competitive()) return this.startRescue(card)
-      this.offer(card)
+      showOffer(this.modal, card, this.navigation.resume, () => this.bind(card))
     }, onError)
-  }
-
-  private offer(ticket: Ticket): void {
-    const title = { daily: '每日十只', blind: blindTitle, arena: '公开攻擂', rescue: '好友破局' }[ticket.kind]
-    const lines = ticket.kind === 'daily' ? [ticket.config.date] : cardLines(ticket)
-    lines.push('将保留普通冒险。进入后会替换当前竞技进度。')
-    this.modal.show(title, lines, [
-      { label: '继续当前局', run: this.navigation.resume },
-      { label: '进入挑战', run: () => this.bind(ticket) },
-    ])
   }
 
   startRescue(ticket: Extract<Challenge, { kind: 'rescue' }>): void {
@@ -273,7 +253,7 @@ export class Lobby {
         },
       ) },
     ]
-    if (row.role !== 'defender' && row.outcome !== 'captured') {
+    if (!row.leaderboard && row.role !== 'defender' && row.outcome !== 'captured') {
       actions.push({ label: '再战', run: () => this.lookup(row.challengeId) })
     }
     if (index > 0) actions.push({ label: '上一场', run: () => this.history(rows, index - 1) })

@@ -226,8 +226,12 @@ export class Online {
 
   private screen(leave: () => void): Finals {
     return new Finals(this.modal, this.audio, {
-      leave,
-      rematch: key => key ? this.lobby.lookup(key) : this.lobby.daily(),
+      leave, session: this.session,
+      rematch: key => {
+        if (key) return this.lobby.lookup(key)
+        const ticket = this.entry?.ticket
+        if (ticket?.kind === 'daily') this.lobby.retryDaily(ticket.config)
+      },
       menu: () => this.menu(),
     })
   }
