@@ -104,9 +104,16 @@ export function showCodeEntry(modal: Modal, options: CodeEntryOptions): void {
       }
 
       const footer = top + 267
-      view.button('返回', left, footer, 80, 44, cancel, '#ffedc4')
-      view.button('退格', left + 88, footer, 80, 44, () => edit(code.slice(0, -1)), '#ffbc99')
-      view.button('一键粘贴', left + 176, footer, width - 176, 44, () => void paste(), gold)
+      const retry = complete.test(code)
+      const step = retry ? (width - 92) / 3 : 88
+      view.button('返回', left, footer, step - 8, 44, cancel, '#ffedc4')
+      view.button('退格', left + step, footer, step - 8, 44, () => edit(code.slice(0, -1)), '#ffbc99')
+      if (retry) {
+        view.button('粘贴', left + step * 2, footer, step - 8, 44, () => void paste(), '#ffedc4')
+        view.button('原码重试', left + width - 92, footer, 92, 44, () => edit(code), gold)
+      } else {
+        view.button('一键粘贴', left + step * 2, footer, width - step * 2, 44, () => void paste(), gold)
+      }
     },
   }
   modal.showRows('输入挑战短码', [row])
