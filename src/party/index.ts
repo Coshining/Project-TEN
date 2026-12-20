@@ -76,7 +76,7 @@ export class Party {
 
   draw(view: View, timeMs: number, reducedMotion: boolean): boolean {
     if (!this.state) return false
-    view.block()
+    view.overlay()
     if (this.state.phase === 'battle') {
       this.audio.scene('boss')
       this.state.playback.draw(view, timeMs, reducedMotion)
