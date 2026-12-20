@@ -1,3 +1,4 @@
+import { adPreview } from '../../ads/preview.js'
 import type { Modal, ModalRow } from '../../ui/modal.js'
 import { reportLines } from '../../ui/battle/reports.js'
 import { caption, controls, lineup, portrait } from './lineup.js'
@@ -83,13 +84,17 @@ export function boardRows(board: VictoryBoard, tab: Tab, index: number, actions:
 
 type Selection = { back: () => void; add: () => void; publish: () => void; fight: () => void }
 
+export function canPreviewBonus(board: VictoryBoard): boolean {
+  return adPreview && board.testEnabled
+}
+
 export function inspectTeam(modal: Modal, board: VictoryBoard, entry: VictoryEntry, actions: Selection): void {
   const rows = [caption(`${entry.team.length} 只 · 守擂 ${entry.defenses} 次`), lineup(entry.team)]
   const back = { label: '返回榜单', run: actions.back }
   if (entry.mine) {
     rows.push(controls({ label: '发布本局队伍', run: actions.publish }, back))
   } else {
-    const label = board.remaining > 0 ? '直接挑战' : board.testEnabled ? '模拟解锁' : '次数已用完'
+    const label = board.remaining > 0 ? '直接挑战' : canPreviewBonus(board) ? '模拟解锁' : '次数已用完'
     rows.push(caption(`本局通关队伍出战 · 剩余 ${board.remaining} 次`, '#216240'))
     if (!entry.friend) rows.push(controls({ label: '加游戏内擂友', run: actions.add }, back))
     rows.push(controls({ label, run: actions.fight }, entry.friend ? back : undefined))

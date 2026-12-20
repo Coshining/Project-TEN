@@ -2,7 +2,7 @@ import type { Game } from '../../game/rules.js'
 import { reserveRunId } from '../../session/index.js'
 import type { Modal } from '../../ui/modal.js'
 import { call, enabled } from '../client.js'
-import { boardRows, inspectTeam, showResult, type Tab } from './board.js'
+import { boardRows, canPreviewBonus, inspectTeam, showResult, type Tab } from './board.js'
 import { friendCodes } from './friends.js'
 import { confirmPublish } from './lineup.js'
 import type { VictoryBoard, VictoryEntry } from './protocol.js'
@@ -131,7 +131,7 @@ export function showVictoryBoard(modal: Modal, game: Game, save: (game: Game) =>
 
   function unlock(entry: VictoryEntry): void {
     const back = { label: '返回', run: () => inspect(entry) }
-    if (!board.testEnabled) {
+    if (!canPreviewBonus(board)) {
       modal.show('今日次数已用完', [
         '世界榜与好友榜每天共用 1 次免费挑战。', '额外挑战暂未开放，明天再来吧。',
       ], [back, { label: '刷新榜单', run: refresh }])
