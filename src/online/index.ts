@@ -41,7 +41,7 @@ export class Online {
       competitive: () => this.competitive,
       start: (runId, ticket) => this.start(runId, ticket),
       leave: () => this.leave(),
-      replay: result => this.watch(result),
+      replay: (result, back) => this.watch(result, back),
       restore: game => this.restore(game),
       resume: () => {
         this.modal.close()
@@ -252,10 +252,13 @@ export class Online {
     })
   }
 
-  private watch(result: DuelResult): void {
+  private watch(result: DuelResult, back: () => void): void {
     this.modal.close()
     this.finals?.pause()
-    this.replay = this.screen(() => { this.replay = undefined })
+    this.replay = this.screen(() => {
+      this.replay = undefined
+      back()
+    })
     this.replay.replay(result)
   }
 

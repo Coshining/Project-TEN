@@ -1,6 +1,6 @@
 import { version, type Game } from '../../game/rules.js'
 import { reserveRunId, type Session } from '../../session/index.js'
-import type { Modal } from '../../ui/modal.js'
+import type { Modal, ModalRow } from '../../ui/modal.js'
 import { call, enabled } from '../client.js'
 import type { Ticket } from '../platform/backup.js'
 import type { CloudProgress } from '../platform/sync.js'
@@ -17,7 +17,7 @@ type Navigation = {
   competitive: () => boolean
   start: (runId: string, ticket: Ticket) => void
   leave: () => void
-  replay: (result: DuelResult) => void
+  replay: (result: DuelResult, back: () => void) => void
   restore: (game: Game) => void
   resume: () => void
   restart: () => void
@@ -141,7 +141,10 @@ export class Lobby {
   }
 
   records(): void {
-    this.request(() => call<'history'>({ action: 'history' }), rows => this.history(rows, 0))
+    this.request(() => call<'history'>({ action: 'history' }), rows => {
+      if (!rows.length) return this.modal.show('对战记录', ['尚无已确认的对战。'])
+      this.modal.showRows('对战记录', rows.map(row => this.historyRow(row)))
+    })
   }
 
   private cloud(game: Game): void {
@@ -241,24 +244,40 @@ export class Lobby {
     }, bound => this.navigation.start(runId, bound))
   }
 
-  private history(rows: Match[], index: number): void {
-    const row = rows[index]
-    if (!row) return this.modal.show('对战记录', ['尚无已确认的对战。'])
-    const actions: Actions = [
-      { label: '查看回放', run: () => this.request(
-        () => call<'replay'>({ action: 'replay', runId: row.runId }), result => {
-          if (result.runId !== row.runId) throw new Error('回放不属于所选对局。')
-          this.navigation.replay(result)
-        },
-      ) },
-    ]
-    if (!row.leaderboard && row.role !== 'defender' && row.outcome !== 'captured') {
-      actions.push({ label: '再战', run: () => this.lookup(row.challengeId) })
+  private historyRow(row: Match): ModalRow {
+    const result = verdict(row)
+    const description = outcome(row)
+    const date = new Date(row.settledAt).toLocaleString()
+    const replay = () => this.replay(row.runId, this.modal.bookmark())
+    const rematch = !row.leaderboard && row.role !== 'defender' && row.outcome !== 'captured'
+      ? () => this.lookup(row.challengeId) : undefined
+    return {
+      height: 80,
+      draw(view, left, top, width) {
+        const infoWidth = width - (rematch ? 124 : 88)
+        const center = left + infoWidth / 2
+        view.ctx.fillStyle = '#ffedca'
+        view.ctx.fillRect(left, top + 2, width, 76)
+        view.text(result, center, top + 18, 17, undefined, infoWidth - 8)
+        view.text(description, center, top + 41, 14, '#70401e', infoWidth - 8)
+        view.text(date, center, top + 62, 13, '#815535', infoWidth - 8)
+        view.hit(left, top + 2, infoWidth, 76, replay)
+        view.button('回放', left + infoWidth, top + 18, rematch ? 54 : 80, 44, replay)
+        if (rematch) view.button('再战', left + width - 62, top + 18, 54, 44, rematch, '#fff6dc')
+      },
     }
-    if (index > 0) actions.push({ label: '上一场', run: () => this.history(rows, index - 1) })
-    if (index + 1 < rows.length) actions.push({ label: '下一场', run: () => this.history(rows, index + 1) })
-    this.modal.show(`对战记录 ${index + 1}/${rows.length}`, [
-      `${verdict(row)} · ${outcome(row)}`, new Date(row.settledAt).toLocaleString(),
-    ], actions)
+  }
+
+  private replay(runId: string, back: () => void): void {
+    this.request(async () => {
+      const result = await call<'replay'>({ action: 'replay', runId })
+      if (result.runId !== runId) throw new Error('回放不属于所选对局。')
+      return result
+    }, result => this.navigation.replay(result, back), message => {
+      this.modal.show('暂时无法回放', [message], [
+        { label: '重试', run: () => this.replay(runId, back) },
+        { label: '返回记录', run: back },
+      ])
+    })
   }
 }

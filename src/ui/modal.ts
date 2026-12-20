@@ -74,6 +74,14 @@ export class Modal {
     return () => content !== undefined && this.content === content
   }
 
+  bookmark(): () => void {
+    const content = this.content
+    return () => {
+      this.invalidate?.()
+      this.content = content && { ...content }
+    }
+  }
+
   draw(view: View): void {
     const content = this.content
     if (!content) return
