@@ -2,6 +2,7 @@ import { version, type Game } from '../src/game/rules.js'
 import type { CloudSave, TenRequest } from '../src/online/protocol.js'
 import { completed, extendsGame, rebuild, Refusal, requireThat, runId } from './core/check.js'
 import type { Store } from './core/store.js'
+import { publishVictory } from './victory/publication.js'
 
 function won({ game, history }: ReturnType<typeof rebuild>): boolean {
   const final = history[2]
@@ -32,7 +33,12 @@ export async function recentVictory(store: Store): Promise<Game | undefined> {
 }
 
 async function preserveVictory(store: Store, result: ReturnType<typeof rebuild>): Promise<string | undefined> {
-  if (won(result)) return result.game.id
+  if (won(result)) {
+    const recent = await recentVictory(store)
+    if (recent && recent.startedAt > result.game.startedAt) return recent.id
+    await publishVictory(store, result.game)
+    return result.game.id
+  }
   if (await store.read('latestVictory', store.owner)) return
   const latest = await store.read('latest', store.owner)
   if (latest && latest.runId !== result.game.id) return (await savedVictory(store, latest.runId))?.id
