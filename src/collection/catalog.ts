@@ -54,11 +54,19 @@ function unseen<Item>(known: Item[], found: Item[]): Item[] {
 }
 
 export function discover(previous: Collection, game: Game): { collection: Collection; discoveries: Discoveries } {
+  const foundForms: Form[] = []
+  const foundTraits: Species[] = []
+  for (const member of game.team) {
+    if (member.form) foundForms.push(member.form)
+    for (const kind of species) {
+      if (member.traits[kind]) foundTraits.push(kind)
+    }
+  }
   const discoveries: Discoveries = {
     species: unseen(previous.species, game.deck.slice(0, game.count)),
-    forms: unseen(previous.forms, game.team.flatMap(member => member.form ? [member.form] : [])),
+    forms: unseen(previous.forms, foundForms),
     innate: unseen(previous.innate, game.team.map(member => member.kind)),
-    traits: unseen(previous.traits, game.team.flatMap(member => species.filter(kind => member.traits[kind]))),
+    traits: unseen(previous.traits, foundTraits),
   }
   const bonus = discoveries.species.length * economy.firstSpecies + discoveries.forms.length * economy.firstForm
   const collection: Collection = {

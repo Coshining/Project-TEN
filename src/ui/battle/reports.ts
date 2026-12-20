@@ -34,7 +34,12 @@ function detail(frame: Frame): string[] {
 }
 
 function logLines({ frames, result }: Battle): string[] {
-  return [...frames.flatMap(detail), `${frames[frames.length - 1].time}秒 · ${result}`]
+  const lines: string[] = []
+  for (const frame of frames) {
+    for (const line of detail(frame)) lines.push(line)
+  }
+  lines.push(`${frames[frames.length - 1].time}秒 · ${result}`)
+  return lines
 }
 
 export function reportLines(battle: Battle): string[] {
