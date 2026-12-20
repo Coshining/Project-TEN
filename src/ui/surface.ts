@@ -37,6 +37,16 @@ type Target = {
   release?: ReleaseKey
 }
 
+type ScrollArea = {
+  left: number
+  top: number
+  right: number
+  bottom: number
+  getOffset: () => number
+  setOffset: (offset: number) => void
+  maxOffset: number
+}
+
 export class Surface {
   readonly width = 360
   readonly height: number
@@ -49,8 +59,15 @@ export class Surface {
   private readonly offset: number
   private readonly density: number
   private readonly targets: Target[] = []
+  private readonly scrollAreas: ScrollArea[] = []
   private blockedUntil = 0
-  private pending?: { start: TouchPoint; target: Target }
+  private pending?: {
+    start: TouchPoint
+    target?: Target
+    area?: ScrollArea
+    lastY: number
+    moved: boolean
+  }
 
   constructor() {
     const info = wx.getWindowInfo?.() ?? wx.getSystemInfoSync()
@@ -73,16 +90,15 @@ export class Surface {
     this.ctx = this.canvas.getContext('2d')
     this.ctx.save()
     wx.onTouchStart(event => this.press(event))
-    wx.onTouchMove(({ touches }) => {
-      if (this.pending && (touches.length !== 1 || !this.heldTarget(touches[0]))) this.pending = undefined
-    })
+    wx.onTouchMove(({ touches }) => this.move(touches))
     wx.onTouchEnd(event => this.release(event))
     wx.onTouchCancel(() => { this.pending = undefined })
   }
 
   begin(): void {
-    if (this.pending && !this.heldTarget(this.pending.start)) this.pending = undefined
+    if (this.pending && this.pending.target && !this.heldTarget(this.pending.start)) this.pending = undefined
     this.targets.length = 0
+    this.scrollAreas.length = 0
     const { ctx } = this
     ctx.restore()
     ctx.save()
@@ -103,6 +119,7 @@ export class Surface {
   block(): void {
     this.pending = undefined
     this.targets.length = 0
+    this.scrollAreas.length = 0
   }
 
   guardTransition(): void {
@@ -112,6 +129,17 @@ export class Surface {
 
   hit(left: number, top: number, width: number, height: number, action: () => void, release?: ReleaseKey): void {
     this.targets.push({ left, top, right: left + width, bottom: top + height, action, release })
+  }
+
+  scroll(
+    left: number, top: number, width: number, height: number, maxOffset: number,
+    getOffset: () => number, setOffset: (offset: number) => void,
+  ): void {
+    if (maxOffset <= 0 || width <= 0 || height <= 0) return
+    this.scrollAreas.push({
+      left, top, right: left + width, bottom: top + height,
+      getOffset, setOffset, maxOffset,
+    })
   }
 
   private targetAt(point: TouchPoint): Target | undefined {
@@ -139,25 +167,60 @@ export class Surface {
     return current
   }
 
+  private scrollAt(point: TouchPoint): ScrollArea | undefined {
+    const horizontal = (point.clientX - this.offset) / this.scale
+    const vertical = point.clientY / this.scale
+    for (let index = this.scrollAreas.length - 1; index >= 0; index--) {
+      const area = this.scrollAreas[index]
+      if (horizontal >= area.left && horizontal < area.right && vertical >= area.top && vertical < area.bottom) {
+        return area
+      }
+    }
+  }
+
   private press({ touches }: TouchEvent): void {
     this.pending = undefined
     if (touches.length !== 1 || Date.now() < this.blockedUntil) return
     const start = touches[0]
     const target = this.targetAt(start)
-    if (!target) return
-    if (target.release) {
-      this.pending = { start, target }
+    const area = this.scrollAt(start)
+    if (!target && !area) return
+    if (area) {
+      this.pending = { start, target, area, lastY: start.clientY, moved: false }
       return
     }
     this.block()
     target.action()
   }
 
+  private move(touches: TouchPoint[]): void {
+    const pending = this.pending
+    if (!pending) return
+    if (touches.length !== 1 || (pending.target && !pending.area && !this.heldTarget(touches[0]))) {
+      this.pending = undefined
+      return
+    }
+    if (!pending.area) return
+    const point = touches[0]
+    const delta = point.clientY - pending.lastY
+    if (Math.abs(point.clientY - pending.start.clientY) > 8) pending.moved = true
+    if (pending.moved) {
+      const next = pending.area.getOffset() - delta / this.scale
+      pending.area.setOffset(Math.max(0, Math.min(pending.area.maxOffset, next)))
+      pending.target = undefined
+    }
+    pending.lastY = point.clientY
+  }
+
   private release({ touches, changedTouches }: TouchEvent): void {
-    if (!this.pending) return
-    const target = !touches.length && changedTouches.length === 1 ? this.heldTarget(changedTouches[0]) : undefined
+    const pending = this.pending
+    if (!pending) return
+    const point = !touches.length && changedTouches.length === 1 ? changedTouches[0] : undefined
+    const target = point && pending.target && (!pending.area || !pending.moved)
+      ? this.targetAt(point)
+      : undefined
     this.pending = undefined
-    if (!target) return
+    if (!target || target !== pending.target) return
     this.block()
     target.action()
   }
