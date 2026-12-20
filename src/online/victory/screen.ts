@@ -8,7 +8,6 @@ import { friendCodes } from './friends.js'
 import { confirmPublish, playerTitle } from './lineup.js'
 import type { VictoryBoard, VictoryEntry, VictoryResult } from './protocol.js'
 import { loadWechatBoard, openWechatSettings } from './wechat.js'
-import { requestWechatName } from '../platform/wechat.js'
 
 type Request<Value> = {
   title: string
@@ -110,7 +109,6 @@ export function showVictoryBoard(
         show()
       },
       inspect, publish: !board.mine && !published && attacker() ? publish : undefined,
-      name: board.displayName ? undefined : authorizeName,
       codes: () => friendCodes(modal, board.myCode, confirmFriend, show),
     }))
   }
@@ -127,16 +125,6 @@ export function showVictoryBoard(
     })
   }
 
-  function authorizeName(): void {
-    void requestWechatName().then(displayName => void request(modal, {
-      title: '正在保存微信名',
-      send: () => call<'victoryName'>({ action: 'victoryName', displayName }),
-      accept: result => { board = result; show() },
-      back: show,
-    })).catch(error => modal.show('未使用微信名', [error instanceof Error ? error.message : '已保留游戏称号。'], [
-      { label: '返回榜单', run: show },
-    ]))
-  }
 
   function publish(): void {
     if (board.mine || published) return show()

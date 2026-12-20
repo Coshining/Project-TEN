@@ -4,10 +4,11 @@ import { track, trackGame } from '../ops/index.js'
 import type { Session } from '../session/index.js'
 import type { View } from '../ui/kit.js'
 import type { Modal } from '../ui/modal.js'
-import { enabled } from './client.js'
+import { call, enabled } from './client.js'
 import { preserve, readEntry, type Entry, type Ticket } from './platform/backup.js'
 import { CloudProgress } from './platform/sync.js'
 import { invitations, onBackground } from './platform/wechat.js'
+import { requestWechatName } from './platform/wechat.js'
 import { DuelPlayback } from './playback.js'
 import type { DuelResult } from './protocol.js'
 import { Finals } from './screens/finals.js'
@@ -27,6 +28,7 @@ export class Online {
   private currentId: string
   private resumeOriginal?: () => void
   private uncertain = false
+  private shareNameResolved = false
   onEnter?: () => void
 
   constructor(
@@ -154,7 +156,21 @@ export class Online {
     const { game, history, phase } = this.session
     const final = history[history.length - 1]
     if (phase !== 'result' || game.count !== 10 || final?.stage !== 10) return
-    this.lobby.shareResult(game, final.battle.result === '胜利' ? 'arena' : 'rescue')
+    const kind = final.battle.result === '胜利' ? 'arena' : 'rescue'
+    if (kind !== 'arena') {
+      this.lobby.shareResult(game, kind)
+      return
+    }
+    if (this.shareNameResolved) {
+      this.lobby.shareResult(game, kind)
+      return
+    }
+    this.shareNameResolved = true
+    void requestWechatName().then(displayName => {
+      return call<'victoryName'>({ action: 'victoryName', displayName })
+    }).catch(() => undefined).then(() => {
+      this.lobby.shareResult(game, kind)
+    })
   }
 
   menu(): void {

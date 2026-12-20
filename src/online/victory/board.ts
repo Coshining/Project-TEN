@@ -23,7 +23,6 @@ type BoardActions = {
   inspect: (entry: VictoryEntry) => void
   publish?: () => void
   codes: () => void
-  name?: () => void
 }
 
 function entryRow(entry: VictoryEntry, rank: number, tab: Tab, inspect: () => void): ModalRow {
@@ -94,7 +93,6 @@ export function boardRows(board: VictoryBoard, state: BoardPage, actions: BoardA
   rows.push(...navigation(page, pages, actions))
   const mine = board.mine
   const buttons = [{ label: '擂友码', run: actions.codes, color: '#ffe6ad' }]
-  if (actions.name) buttons.push({ label: '授权微信名', run: actions.name, color: '#b6edda' })
   if (mine) buttons.push({ label: '我的擂台', run: () => actions.inspect(mine), color: '#ffcf42' })
   else if (actions.publish) buttons.push({ label: '补发上榜', run: actions.publish, color: '#ffcf42' })
   if (invitations) buttons.push({ label: '好友约战', run: invitations, color: '#aee8bd' })
