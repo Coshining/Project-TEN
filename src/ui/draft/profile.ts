@@ -1,7 +1,10 @@
+import { drawBoss } from '../../art/enemies.js'
+import type { EnemyInfo } from '../../combat/index.js'
 import { cloneOf, comboRatio, hatch, hatchRanks, recruit, rulesV1, skillPower } from '../../combat/rules.js'
 import type { Fighter } from '../../combat/types.js'
 import { fuse, innateNames, preview, traitNames } from '../../game/growth.js'
 import type { Member, Species } from '../../game/model.js'
+import { stageName } from '../battle/reports.js'
 import type { Modal, ModalRow } from '../modal.js'
 
 const { turtle, combo, rage, clone, growth, claw, pursuit } = rulesV1
@@ -158,6 +161,31 @@ function skillRows(title: string, items: SkillInfo[], color: string): ModalRow[]
       },
     }
   })
+}
+
+export function showEnemyProfile(modal: Modal, enemy: EnemyInfo): void {
+  const stats = [
+    ['生命', `${enemy.hp}`], ['攻击', `${enemy.attack}`],
+    ['攻击间隔', `${enemy.interval} 秒`], ['战斗时限', `${enemy.limit} 秒`],
+  ]
+  modal.showRows(`${enemy.name} · 情报`, [
+    {
+      height: 148,
+      draw(view, left, top, width) {
+        view.panel(left + 2, top + 3, 124, 138, '#ffedbf', 16)
+        drawBoss(view.ctx, enemy.name, left + 64, top + 60, 100)
+        view.text(stageName(enemy.stage), left + 64, top + 123, 16, '#844710')
+        stats.forEach(([label, value], index) => {
+          const middle = top + 21 + index * 34
+          view.ctx.fillStyle = index % 2 ? '#fff0d0' : '#fffaf0'
+          view.ctx.fillRect(left + 136, middle - 16, width - 136, 32)
+          view.text(label, left + 177, middle, 15)
+          view.text(value, left + 257, middle, 17, '#973a1b')
+        })
+      },
+    },
+    ...skillRows('怪物技能', [{ name: '攻击方式', detail: enemy.ability }], '#8a501b'),
+  ])
 }
 
 export function showProfile(modal: Modal, member: Member, material: Species): void {
