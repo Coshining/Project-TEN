@@ -10,6 +10,11 @@ type ClipboardCallbacks = {
 }
 type ClipboardTask = void | Promise<ClipboardResult | void>
 type UserProfileResult = { userInfo?: { nickName?: string } }
+type UserInfoButton = {
+  onTap(listener: (result: UserProfileResult) => void): void
+  hide?(): void
+  destroy?(): void
+}
 
 declare const wx: {
   getLaunchOptionsSync?(): Launch
@@ -18,6 +23,23 @@ declare const wx: {
   shareAppMessage?(card: { title: string; query: string; imageUrl: string; fail: () => void }): void | Promise<void>
   getClipboardData?(options: ClipboardCallbacks): ClipboardTask
   setClipboardData?(options: ClipboardCallbacks & { data: string }): ClipboardTask
+  createUserInfoButton?(options: {
+    type: 'text'
+    text: string
+    lang: 'zh_CN'
+    withCredentials: boolean
+    style: {
+      left: number
+      top: number
+      width: number
+      height: number
+      backgroundColor: string
+      color: string
+      textAlign: 'center'
+      fontSize: number
+      borderRadius: number
+    }
+  }): UserInfoButton
   getUserProfile?(options: {
     desc: string
     success: (result: UserProfileResult) => void
@@ -105,18 +127,40 @@ export function copyCode(code: string): Promise<void> {
 
 export function requestWechatName(): Promise<string> {
   return new Promise((resolve, reject) => {
-    if (typeof wx === 'undefined' || !wx.getUserProfile) {
+    if (typeof wx === 'undefined') {
+      reject(new Error('当前微信版本不支持昵称授权'))
+      return
+    }
+    const finish = (result: UserProfileResult, button?: UserInfoButton) => {
+      button?.hide?.()
+      button?.destroy?.()
+      const name = result.userInfo?.nickName?.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 20)
+      if (name) resolve(name)
+      else reject(new Error('微信未返回昵称'))
+    }
+    if (wx.createUserInfoButton) {
+      try {
+        const button = wx.createUserInfoButton({
+          type: 'text', text: '允许显示微信昵称', lang: 'zh_CN', withCredentials: false,
+          style: {
+            left: 72, top: 620, width: 216, height: 48,
+            backgroundColor: '#ffcf42', color: '#65351b', textAlign: 'center', fontSize: 16, borderRadius: 24,
+          },
+        })
+        button.onTap(result => finish(result, button))
+        return
+      } catch {
+        // 继续尝试旧版本接口。
+      }
+    }
+    if (!wx.getUserProfile) {
       reject(new Error('当前微信版本不支持昵称授权'))
       return
     }
     try {
       wx.getUserProfile({
         desc: '用于显示挑战榜昵称，可随时拒绝并继续使用游戏称号',
-        success: result => {
-          const name = result.userInfo?.nickName?.trim()
-          if (name) resolve(name)
-          else reject(new Error('微信未返回昵称'))
-        },
+        success: result => finish(result),
         fail: result => reject(clipboardError(result)),
       })
     } catch {

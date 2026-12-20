@@ -32,13 +32,14 @@ export async function winningTeam(store: Store, player: Profile | undefined, inp
 }
 
 export async function setDisplayName(store: Store, value: string): Promise<void> {
-  requireThat(typeof value === 'string' && value.trim().length >= 1 && value.trim().length <= 20,
-    'INVALID', '微信名长度需为 1 至 20 个字符')
+  requireThat(typeof value === 'string', 'INVALID', '微信名无效')
+  const displayName = value.replace(/[\u0000-\u001f\u007f]/g, '').trim()
+  requireThat(displayName.length >= 1 && displayName.length <= 20, 'INVALID', '微信名长度需为 1 至 20 个字符')
   const player = await profile(store)
-  await store.write('victoryProfile', scoped(store.owner), { ...player, displayName: value.trim() })
+  await store.write('victoryProfile', scoped(store.owner), { ...player, displayName })
   const defense = await ownDefense(store, player)
   if (defense) await store.write('victoryDefense', scoped(player.code),
-    { ...defense, displayName: value.trim() }, defense.expiresAt)
+    { ...defense, displayName }, defense.expiresAt)
 }
 
 export async function addFriend(store: Store, input: string): Promise<void> {
