@@ -19,7 +19,6 @@ const empty: Record<Tab, string> = {
 type BoardActions = {
   invitations?: () => void
   switchTab: (tab: Tab) => void
-  turn: (page: number) => void
   inspect: (entry: VictoryEntry) => void
   publish?: () => void
   codes: () => void
@@ -46,26 +45,10 @@ function entryRow(entry: VictoryEntry, rank: number, tab: Tab, inspect: () => vo
   }
 }
 
-function navigation(page: number, pages: number, actions: BoardActions): ModalRow[] {
-  return [{
-    height: 52,
-    draw(view, left, top, width) {
-      if (page > 0) view.button('上一页', left, top + 4, 86, 44, () => actions.turn(page - 1), '#ffedca')
-      if (page + 1 < pages) view.button('下一页', left + width - 86, top + 4, 86, 44,
-        () => actions.turn(page + 1), '#ffedca')
-      view.text(`${page + 1} / ${pages}`, left + width / 2, top + 26, 15, '#805027', 80)
-    },
-  }]
-}
-
-type BoardPage = { tab: Tab; index: number; entries: VictoryEntry[]; error?: string; settings?: () => void }
+type BoardPage = { tab: Tab; entries: VictoryEntry[]; error?: string; settings?: () => void }
 
 export function boardRows(board: VictoryBoard, state: BoardPage, actions: BoardActions): ModalRow[] {
-  const { tab, index, entries, error, settings } = state
-  const perPage = 2
-  const pages = Math.max(1, Math.ceil(entries.length / perPage))
-  const page = Math.min(index, pages - 1)
-  const start = page * perPage
+  const { tab, entries, error, settings } = state
   const { invitations } = actions
   const rows: ModalRow[] = [
     {
@@ -81,8 +64,8 @@ export function boardRows(board: VictoryBoard, state: BoardPage, actions: BoardA
     caption(hints[tab]),
     caption(board.unlimited === true ? '挑战不限次数' : `今日各榜共剩 ${board.remaining} 次`, '#216240'),
   ]
-  entries.slice(start, start + perPage).forEach((entry, offset) => {
-    rows.push(entryRow(entry, start + offset + 1, tab, () => actions.inspect(entry)))
+  entries.forEach((entry, index) => {
+    rows.push(entryRow(entry, index + 1, tab, () => actions.inspect(entry)))
   })
   if (error) {
     for (const line of error.match(/.{1,18}/gu) ?? []) rows.push(caption(line, '#9a3319'))
@@ -90,7 +73,6 @@ export function boardRows(board: VictoryBoard, state: BoardPage, actions: BoardA
   } else if (!entries.length) {
     rows.push(caption(empty[tab]))
   }
-  rows.push(...navigation(page, pages, actions))
   const mine = board.mine
   const buttons = [{ label: '擂友码', run: actions.codes, color: '#ffe6ad' }]
   if (mine) buttons.push({ label: '我的擂台', run: () => actions.inspect(mine), color: '#ffcf42' })

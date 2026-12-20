@@ -44,7 +44,6 @@ export function showVictoryBoard(
   if (!enabled) return modal.show('挑战榜', ['云服务未启用，暂时无法查看挑战榜。'])
   let board: VictoryBoard
   let tab: Tab = 'world'
-  let page = 0
   let wechat: VictoryEntry[] = []
   let wechatError = ''
   let published = false
@@ -92,7 +91,6 @@ export function showVictoryBoard(
 
   function switchTab(next: Tab): void {
     tab = next
-    page = 0
     if (tab === 'wechat') void loadWechat()
     else show()
   }
@@ -100,14 +98,10 @@ export function showVictoryBoard(
   function show(): void {
     const error = tab === 'wechat' ? wechatError : ''
     const settings = error.includes('授权') ? openWechatSettings : undefined
-    const state = { tab, index: page, entries: entries(), error, settings }
+    const state = { tab, entries: entries(), error, settings }
     modal.showRows(`对战大厅 · ${tabNames[tab]}`, boardRows(board, state, {
       invitations: options.invitations,
       switchTab,
-      turn: next => {
-        page = next
-        show()
-      },
       inspect, publish: !board.mine && !published && attacker() ? publish : undefined,
       codes: () => friendCodes(modal, board.myCode, confirmFriend, show),
     }))
@@ -152,7 +146,6 @@ export function showVictoryBoard(
       accept: result => {
         board = result
         tab = 'friends'
-        page = 0
         const entry = board.friends.find(friend => friend.code === code)
         if (entry) inspect(entry)
         else modal.show('已添加游戏内擂友', ['对方暂未守擂，发布队伍后会出现在擂友榜。'], [
