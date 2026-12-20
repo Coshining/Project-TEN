@@ -45,14 +45,22 @@ export class EndScreen {
     const height = view.bottom - view.top < 590 ? 46 : 52
     const controls = view.bottom - height - 10
     const shortcuts: Action[] = []
-    if (won && menu.share) shortcuts.push({ label: '分享挑战', run: menu.share })
+    if (won && menu.share) shortcuts.push({ label: '分享并上榜', run: menu.share })
     if (won && menu.board) shortcuts.push({ label: '挑战榜', run: menu.board })
     if (won && menu.party) shortcuts.push(menu.party)
     const first = shortcuts.length ? controls - height - 8 : controls
-    drawSummary(view, game.team, final.battle, view.top + 54, first - 8, time)
-
     const gap = 8
     const inner = view.width - 24
+    let summaryBottom = first - gap
+    if (won && menu.share) {
+      const hintTop = summaryBottom - 24
+      view.panel(12, hintTop, inner, 24, '#fff6dc', 10)
+      view.text('点分享即匿名发布并打开微信面板，取消发送不撤榜',
+        view.width / 2, hintTop + 12, 14, undefined, inner - 12)
+      summaryBottom = hintTop - gap
+    }
+    drawSummary(view, game.team, final.battle, view.top + 54, summaryBottom, time)
+
     shortcuts.forEach((action, index) => {
       const width = (inner + gap) / shortcuts.length - gap
       const color = action === menu.party ? '#ffd59b' : '#b6edda'
