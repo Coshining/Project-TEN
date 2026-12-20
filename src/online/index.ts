@@ -8,6 +8,7 @@ import { enabled } from './client.js'
 import { preserve, readEntry, type Entry, type Ticket } from './platform/backup.js'
 import { CloudProgress } from './platform/sync.js'
 import { invitations, onBackground } from './platform/wechat.js'
+import { DuelPlayback } from './playback.js'
 import type { DuelResult } from './protocol.js'
 import { Finals } from './screens/finals.js'
 import { blindTitle } from './screens/labels.js'
@@ -21,6 +22,7 @@ export class Online {
   private entry?: Entry
   private finals?: Finals
   private replay?: Finals
+  private attack?: DuelPlayback
   private fresh = false
   private currentId: string
   private resumeOriginal?: () => void
@@ -94,7 +96,7 @@ export class Online {
   }
 
   get replaying(): boolean {
-    return Boolean(this.replay)
+    return Boolean(this.replay || this.attack)
   }
 
   get challenge(): string | undefined {
@@ -108,11 +110,13 @@ export class Online {
 
   pause(): void {
     this.lobby.cancel()
+    this.attack = undefined
     this.replay = undefined
     this.finals?.pause()
   }
 
   public pausePlayback(): void {
+    this.attack?.pause()
     this.finals?.pause()
     this.replay?.pause()
   }
@@ -133,7 +137,16 @@ export class Online {
     if (!this.available()) return
     this.lobby.cancel()
     const options = adventure ? { invitations: () => this.lobby.friends(this.original), adventure } : undefined
-    showVictoryBoard(this.modal, this.original, this.save, options)
+    showVictoryBoard(this.modal, this.original, this.save, options, (result, done) => {
+      this.modal.close()
+      this.finals?.pause()
+      this.attack = new DuelPlayback(result, () => {
+        this.attack = undefined
+        const { result: verdict } = result.battle
+        if (verdict !== '平局') this.audio.play(verdict === '胜利' ? 'win' : 'lose')
+        done()
+      }, '跳过战斗')
+    })
   }
 
   public shareResult(): void {
@@ -179,6 +192,10 @@ export class Online {
   }
 
   draw(view: View, timeMs: number, reducedMotion: boolean): boolean {
+    if (this.attack) {
+      this.attack.draw(view, timeMs, reducedMotion, this.modal.visible)
+      return true
+    }
     const { game } = this.session
     if (game.id !== this.currentId) {
       this.reset()
@@ -224,6 +241,7 @@ export class Online {
 
   private reset(entry?: Entry): void {
     this.lobby.cancel()
+    this.attack = undefined
     this.finals = undefined
     this.replay = undefined
     this.fresh = false

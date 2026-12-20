@@ -5,13 +5,14 @@ import { aura, impact } from '../ui/battle/effects.js'
 import type { Pose } from '../ui/battle/motion.js'
 import type { Actor } from '../ui/battle/sequence.js'
 import type { View } from '../ui/kit.js'
-import type { DuelResult } from './protocol.js'
+import type { DuelResult, VictoryResult } from './protocol.js'
 import { verdict } from './screens/labels.js'
 
 type Side = Unit['side']
 type Formation = { owners: Map<number, Member>; slots: Map<number, number>; capacity: number }
 type Cast = { actor: Actor; pose: Pose }
-const formations = new WeakMap<DuelResult, Record<Side, Formation>>()
+type Encounter = DuelResult | VictoryResult
+const formations = new WeakMap<Encounter, Record<Side, Formation>>()
 
 function formation(frames: Frame[], side: Side, members: Member[]): Formation {
   const owners = new Map<number, Member>()
@@ -38,7 +39,7 @@ function formation(frames: Frame[], side: Side, members: Member[]): Formation {
   return { owners, slots, capacity }
 }
 
-function lineup(result: DuelResult): Record<Side, Formation> {
+function lineup(result: Encounter): Record<Side, Formation> {
   const cached = formations.get(result)
   if (cached) return cached
   const { frames } = result.battle
@@ -86,7 +87,7 @@ function actors(frame: Frame, teams: Record<Side, Formation>): Map<number, Actor
   return cast
 }
 
-function deploy(view: View, result: DuelResult, frame: Frame, age: number, still: boolean): Map<number, Cast> {
+function deploy(view: View, result: Encounter, frame: Frame, age: number, still: boolean): Map<number, Cast> {
   const teams = lineup(result)
   const cast = new Map<number, Cast>()
   const top = view.top + 98
@@ -198,14 +199,14 @@ function status(view: View, { actor, pose }: Cast): void {
   view.text(label, centerX, centerY - rise, 15, damage ? '#af2f1e' : '#125e97', 56)
 }
 
-function score(view: View, result: DuelResult, frame: Frame, elapsed: number): void {
+function score(view: View, result: Encounter, frame: Frame, elapsed: number): void {
   const { frames, limit } = result.battle
   const ended = frame === frames[frames.length - 1]
   const remaining = Math.max(0, limit - elapsed / 1000)
-  const clock = ended ? verdict(result) : `${remaining.toFixed(1)} 秒`
+  const clock = ended ? ('role' in result ? verdict(result) : result.battle.result) : `${remaining.toFixed(1)} 秒`
   const center = view.width / 2
   const top = view.top + 52
-  const defending = result.role === 'defender'
+  const defending = 'role' in result && result.role === 'defender'
   view.panel(10, top, view.width - 20, 40, '#fff5d5', 18)
   view.panel(center - 41, top + 4, 82, 32, '#ffcf42', 14)
   view.text(clock, center, top + 20, 16, '#6d341e', 74)
@@ -219,7 +220,7 @@ function score(view: View, result: DuelResult, frame: Frame, elapsed: number): v
   summary('ally', defending ? '对方攻' : '我方攻', center + 104, '#176240')
 }
 
-export function drawDuel(view: View, result: DuelResult, elapsedMs: number, reducedMotion: boolean): void {
+export function drawDuel(view: View, result: Encounter, elapsedMs: number, reducedMotion: boolean): void {
   const { ctx, width } = view
   const top = view.top + 48
   const height = view.bottom - 64 - top
