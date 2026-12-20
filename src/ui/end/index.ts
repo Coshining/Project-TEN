@@ -8,6 +8,9 @@ import { drawSummary, drawTeam } from './team.js'
 type Action = { label: string; run: () => void }
 export type EndMenu = {
   destinations?: Action[]
+  share?: () => void
+  board?: () => void
+  party?: Action
   reward?: RewardAction
   hint?: string
 }
@@ -39,22 +42,38 @@ export class EndScreen {
     const { history, game } = session
     const final = history[history.length - 1]
     const won = final.battle.result === '胜利'
-    const controls = view.bottom - 64
-    drawSummary(view, game.team, final.battle, view.top + 54, controls - 10, time)
+    const height = view.bottom - view.top < 590 ? 46 : 52
+    const controls = view.bottom - height - 10
+    const shortcuts: Action[] = []
+    if (won && menu.share) shortcuts.push({ label: '分享挑战', run: menu.share })
+    if (won && menu.board) shortcuts.push({ label: '挑战榜', run: menu.board })
+    if (won && menu.party) shortcuts.push(menu.party)
+    const first = shortcuts.length ? controls - height - 8 : controls
+    drawSummary(view, game.team, final.battle, view.top + 54, first - 8, time)
 
-    const side = 84
-    const inset = 12 + side + 10
-    const more = menu.reward ? `更多·${menu.reward.badge}` : '更多'
-    view.button('战报', 12, controls + 4, side, 46, () => showReports(this.modal, history), '#fff3cd')
-    view.button(won ? '换十只' : '原班再试', inset, controls, view.width - inset * 2, 54,
+    const gap = 8
+    const inner = view.width - 24
+    shortcuts.forEach((action, index) => {
+      const width = (inner + gap) / shortcuts.length - gap
+      const color = action === menu.party ? '#ffd59b' : '#b6edda'
+      view.button(action.label, 12 + index * (width + gap), first, width, height, action.run, color)
+    })
+
+    let left = 12
+    if (!won && menu.share) {
+      view.button('请好友破局', left, controls, 112, height, menu.share, '#b6edda')
+      left += 112 + gap
+    }
+    const moreLeft = view.width - 12 - 68
+    view.button(won ? '免费换十只' : '原班再试·免费', left, controls, moreLeft - gap - left, height,
       () => session.restart(!won))
-    view.button(more, view.width - 12 - side, controls + 4, side, 46,
-      () => this.more(session, won, menu), menu.reward ? '#ffdf86' : '#fff3cd')
+    view.button('更多', moreLeft, controls, 68, height, () => this.more(session, won, menu), '#fff3cd')
   }
 
   private more(session: Session, won: boolean, menu: EndMenu): void {
-    const alternate = { label: won ? '原班再试' : '换十只', run: () => session.restart(won) }
-    const actions = [alternate, ...(menu.destinations ?? [])]
+    const alternate = { label: won ? '原班再试·免费' : '免费换十只', run: () => session.restart(won) }
+    const report = { label: '战报', run: () => showReports(this.modal, session.history) }
+    const actions = [report, alternate, ...(menu.destinations ?? [])]
     const reward = menu.reward
     if (reward) actions.push({ label: reward.label, run: () => {
       this.modal.close()

@@ -95,11 +95,12 @@ export function drawSummary(
   if (height <= 0) return
   const won = battle.result === '平局' ? null : battle.result === '胜利'
   const crowded = team.length > 5
-  const banner = won ? Math.min(210, height * (crowded ? 0.34 : 0.42))
-    : Math.min(116, height * (crowded ? 0.19 : 0.24))
+  const compact = height < 440
+  const banner = won ? Math.min(compact ? 126 : 210, height * (crowded ? 0.34 : 0.42))
+    : Math.min(compact ? 68 : 116, height * (crowded ? 0.19 : 0.24))
   const cardTop = top + banner + 2
-  const cardHeight = won ? Math.min(138, height * (crowded ? 0.21 : 0.27))
-    : Math.min(192, height * (crowded ? 0.37 : 0.43))
+  const cardHeight = won ? Math.min(compact ? 74 : 138, height * (crowded ? 0.21 : 0.27))
+    : Math.min(compact ? 132 : 192, height * (crowded ? 0.37 : 0.43))
   const starHeight = won ? cardHeight : cardHeight * 0.52
   const star = team.find(member => member.id === battle.star)
   const details = won ? undefined : review(team, battle)
