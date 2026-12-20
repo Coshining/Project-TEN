@@ -4,26 +4,10 @@ import { innateNames, traitNames } from '../../game/growth.js'
 import { species, type Member } from '../../game/model.js'
 import type { View } from '../../ui/kit.js'
 import type { Modal, ModalRow } from '../../ui/modal.js'
-import type { VictoryBoard, VictoryEntry } from './protocol.js'
+import { playerName } from './name.js'
+import type { VictoryBoard } from './protocol.js'
 
 type Control = { label: string; run: () => void }
-
-const places = ['晨曦', '星河', '竹林', '山谷', '浮云', '落霞', '月湾', '霜原', '松风', '麦田', '晴岚', '花溪']
-const roles = ['骑士', '守卫', '猎手', '游侠', '领队', '勇士', '剑客', '使者', '向导', '先锋', '队长']
-
-function playerTitle(code: string): string {
-  const number = Number.parseInt(code, 16) || 0
-  return places[number % places.length] + roles[Math.floor(number / places.length) % roles.length]
-}
-
-export function playerName(board: VictoryBoard, entry?: Pick<VictoryEntry, 'code' | 'displayName'>): string {
-  const code = entry?.code ?? board.myCode
-  if (code === board.myCode) {
-    const ownName = board.displayName?.trim() || board.mine?.displayName?.trim()
-    if (ownName) return ownName
-  }
-  return entry?.displayName?.trim() || playerTitle(code)
-}
 
 export function controls(primary: Control, secondary?: Control): ModalRow {
   return {

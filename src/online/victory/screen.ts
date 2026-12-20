@@ -5,7 +5,8 @@ import type { Modal } from '../../ui/modal.js'
 import { call, enabled } from '../client.js'
 import { boardRows, canFight, inspectTeam, showResult, tabNames, type Tab } from './board.js'
 import { friendCodes } from './friends.js'
-import { confirmPublish, playerName } from './lineup.js'
+import { confirmPublish } from './lineup.js'
+import { nickname, playerName, type Player } from './name.js'
 import type { VictoryBoard, VictoryEntry, VictoryResult } from './protocol.js'
 import { loadWechatBoard, openWechatSettings } from './wechat.js'
 
@@ -138,11 +139,11 @@ export function showVictoryBoard(
   }
 
   function confirmCode(code: string, back: () => void): void {
-    const known = [...board.world, ...board.friends, ...wechat].find(entry => entry.code === code && entry.displayName?.trim())
+    const known = [...board.world, ...board.friends, ...wechat].find(entry => entry.code === code && nickname(entry.displayName))
     confirmFriend(known ?? { code }, back)
   }
 
-  function confirmFriend(player: Pick<VictoryEntry, 'code' | 'displayName'>, back: () => void): void {
+  function confirmFriend(player: Player, back: () => void): void {
     const { code } = player
     const cancel = { label: '返回', run: back }
     if (code === board.myCode) return modal.show('无法添加自己', ['请输入对方的擂友码。'], [cancel])

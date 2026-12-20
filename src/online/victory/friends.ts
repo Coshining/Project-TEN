@@ -1,7 +1,8 @@
 import type { Modal } from '../../ui/modal.js'
 import { copyCode, pasteCode } from '../platform/wechat.js'
 import { showCodeEntry } from '../screens/code-entry.js'
-import { caption, controls, playerName } from './lineup.js'
+import { caption, controls } from './lineup.js'
+import { playerName } from './name.js'
 import type { VictoryBoard } from './protocol.js'
 
 type Submit = (code: string, back: () => void) => void

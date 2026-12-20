@@ -1,6 +1,7 @@
 import type { Modal, ModalRow } from '../../ui/modal.js'
 import { reportLines } from '../../ui/battle/reports.js'
-import { caption, controls, lineup, playerName, portrait } from './lineup.js'
+import { caption, controls, lineup, portrait } from './lineup.js'
+import { playerName } from './name.js'
 import type { VictoryBoard, VictoryEntry, VictoryResult } from './protocol.js'
 
 export type Tab = 'world' | 'wechat' | 'friends'

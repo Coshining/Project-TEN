@@ -1,4 +1,5 @@
 import type { Challenge } from '../protocol.js'
+import { nickname } from '../victory/name.js'
 import { exportShareImage } from './share-image.js'
 
 type Launch = { query?: { challenge?: string; challengeId?: string }; scene?: number }
@@ -9,7 +10,8 @@ type ClipboardCallbacks = {
   complete: (result?: ClipboardResult) => void
 }
 type ClipboardTask = void | Promise<ClipboardResult | void>
-type UserProfileResult = { userInfo?: { nickName?: string } }
+type UserProfileResult = { errMsg?: string; userInfo?: { nickName?: string } }
+type WindowSize = { windowWidth: number; windowHeight: number }
 type UserInfoButton = {
   onTap(listener: (result: UserProfileResult) => void): void
   hide?(): void
@@ -17,6 +19,8 @@ type UserInfoButton = {
 }
 
 declare const wx: {
+  getWindowInfo?(): WindowSize
+  getSystemInfoSync?(): WindowSize
   getLaunchOptionsSync?(): Launch
   onShow?(handler: (launch: Launch) => void): void
   onHide?(handler: () => void): void
@@ -43,7 +47,7 @@ declare const wx: {
   getUserProfile?(options: {
     desc: string
     success: (result: UserProfileResult) => void
-    fail: (result?: ClipboardResult) => void
+    fail: () => void
   }): void
 }
 
@@ -134,16 +138,23 @@ export function requestWechatName(): Promise<string> {
     const finish = (result: UserProfileResult, button?: UserInfoButton) => {
       button?.hide?.()
       button?.destroy?.()
-      const name = result.userInfo?.nickName?.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 20)
+      if (result?.errMsg && !/:ok\b/i.test(result.errMsg)) {
+        reject(new Error('微信昵称未获授权'))
+        return
+      }
+      const name = nickname(result?.userInfo?.nickName)
       if (name) resolve(name)
       else reject(new Error('微信未返回昵称'))
     }
     if (wx.createUserInfoButton) {
       try {
+        const size = wx.getWindowInfo?.() ?? wx.getSystemInfoSync?.()
+        const left = Math.max(0, Math.round(((size?.windowWidth ?? 360) - 216) / 2))
+        const top = Math.max(0, Math.round(((size?.windowHeight ?? 640) - 48) / 2))
         const button = wx.createUserInfoButton({
-          type: 'text', text: '允许显示微信昵称', lang: 'zh_CN', withCredentials: false,
+          type: 'text', text: '允许在挑战榜公开微信昵称', lang: 'zh_CN', withCredentials: false,
           style: {
-            left: 72, top: 620, width: 216, height: 48,
+            left, top, width: 216, height: 48,
             backgroundColor: '#ffcf42', color: '#65351b', textAlign: 'center', fontSize: 16, borderRadius: 24,
           },
         })
@@ -159,9 +170,9 @@ export function requestWechatName(): Promise<string> {
     }
     try {
       wx.getUserProfile({
-        desc: '用于显示挑战榜昵称，可随时拒绝并继续使用游戏称号',
+        desc: '在挑战榜公开微信昵称，默认使用游戏称号',
         success: result => finish(result),
-        fail: result => reject(clipboardError(result)),
+        fail: () => reject(new Error('微信昵称未获授权')),
       })
     } catch {
       reject(new Error('昵称授权暂不可用'))
