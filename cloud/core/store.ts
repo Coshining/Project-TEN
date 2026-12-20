@@ -1,6 +1,7 @@
 import sdk from 'wx-server-sdk'
 import { createHash } from 'node:crypto'
 import type { Game } from '../../src/game/rules.js'
+import type { Member } from '../../src/game/model.js'
 import type { Challenge, CloudSave, DailyConfig, Match, Score } from '../../src/online/protocol.js'
 import type { Defense, VictoryRecords } from '../victory/records.js'
 import { requireThat } from './check.js'
@@ -12,7 +13,7 @@ export type Binding =
   | { kind: 'daily'; config: DailyConfig; game?: Game }
   | { kind: 'duel'; host: Host; game?: Game; match?: Match }
 
-export type Ranking = Score & { board: string; owner: string; order: number }
+export type Ranking = Score & { board: string; owner: string; order: number; team?: Member[] }
 type Records = VictoryRecords & {
   quota: { minute: number; count: number; day: number; total: number }
   run: Binding

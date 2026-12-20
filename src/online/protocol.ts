@@ -11,7 +11,7 @@ export const cloudFunction = typeof __WX_FUNCTION__ === 'string' ? __WX_FUNCTION
 export type ChallengeKind = 'blind' | 'rescue' | 'arena'
 export type DailyConfig = { date: string; version: string; seed: number; rule: string }
 export type Score = { seconds: number; hp: number; maxHp: number }
-export type Standing = Score & { rank: number; mine: boolean }
+export type Standing = Score & { rank: number; mine: boolean; team?: Member[] }
 export type DailyBoard = { date: string; version: string; leaders: Standing[]; best: Standing | null }
 export type DailyResult = { cleared: boolean; score: Score; board: DailyBoard }
 

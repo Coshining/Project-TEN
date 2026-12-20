@@ -49,6 +49,10 @@ function measure(battle: Battle): Score {
   return { seconds: last.time, hp, maxHp }
 }
 
+function snapshot(team: Game['team']): Game['team'] {
+  return team.map(member => ({ ...member, traits: { ...member.traits } }))
+}
+
 export async function submitDaily(store: Store, input: Game) {
   const { game, battle } = completed(input)
   const key = store.personal(game.id)
@@ -67,7 +71,9 @@ export async function submitDaily(store: Store, input: Game) {
       const best = await store.read('score', bestKey)
       const order = Math.round((score.seconds * 4 - score.hp / score.maxHp) * 1e9)
       if (!best || order < best.order) {
-        await store.write('score', bestKey, { ...score, board, owner: store.owner, order })
+        await store.write('score', bestKey, {
+          ...score, board, owner: store.owner, order, team: snapshot(game.team),
+        })
       }
     }
     await store.write('run', key, { ...binding, game })
@@ -85,6 +91,7 @@ export async function ranking(owner: string, date: string, refresh = false): Pro
   const { entries, rank } = await leaders(board, best, refresh)
   const standing = (entry: Ranking, place: number): Standing => ({
     seconds: entry.seconds, hp: entry.hp, maxHp: entry.maxHp, mine: entry.owner === owner, rank: place,
+    ...(entry.team ? { team: snapshot(entry.team) } : {}),
   })
   let place = 0
   const rows = entries.map((entry, index) => {
