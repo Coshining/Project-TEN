@@ -11,6 +11,7 @@ import { invitations, onBackground } from './platform/wechat.js'
 import type { DuelResult } from './protocol.js'
 import { Finals } from './screens/finals.js'
 import { Lobby } from './screens/lobby.js'
+import { showVictoryBoard } from './victory/screen.js'
 
 export class Online {
   private readonly sync = new CloudProgress()
@@ -123,6 +124,12 @@ export class Online {
 
   history(): void {
     this.lobby.records()
+  }
+
+  public victoryBoard(): void {
+    if (!this.available()) return
+    this.lobby.cancel()
+    showVictoryBoard(this.modal, this.original, this.save)
   }
 
   menu(): void {
