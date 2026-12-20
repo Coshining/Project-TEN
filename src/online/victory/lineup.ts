@@ -43,7 +43,7 @@ function details(member: Member, team: Member[]): string[] {
   const { unit, attack, interval } = recruitForDuel(member, team)
   const traits = species.filter(kind => member.traits[kind]).map(kind => `${traitNames[kind]}${member.traits[kind]}`)
   return [
-    `${member.form ?? member.kind} #${member.id} · ${member.level}级　点头像查看`,
+    `${member.form ?? member.kind} #${member.id} · ${member.level}级`,
     `生命 ${unit.maxHp}　攻击 ${attack}　间隔 ${interval} 秒`,
     [`${innateNames[member.kind]}${member.innate}`, ...traits].join(' · '),
   ]
