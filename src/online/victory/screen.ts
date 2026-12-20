@@ -3,10 +3,10 @@ import type { Game } from '../../game/rules.js'
 import { reserveRunId } from '../../session/index.js'
 import type { Modal } from '../../ui/modal.js'
 import { call, enabled } from '../client.js'
-import { boardRows, canPreviewBonus, inspectTeam, showResult, tabNames, type Tab } from './board.js'
+import { boardRows, canFight, inspectTeam, showResult, tabNames, type Tab } from './board.js'
 import { friendCodes } from './friends.js'
 import { confirmPublish } from './lineup.js'
-import type { VictoryBoard, VictoryEntry } from './protocol.js'
+import type { VictoryBoard, VictoryEntry, VictoryResult } from './protocol.js'
 import { loadWechatBoard, openWechatSettings } from './wechat.js'
 
 type Request<Value> = {
@@ -39,6 +39,7 @@ type Options = { invitations?: () => void; adventure?: () => void }
 
 export function showVictoryBoard(
   modal: Modal, game: Game, save: (game: Game) => Promise<void>, options: Options = {},
+  play: (result: VictoryResult, done: () => void) => void,
 ): void {
   if (!enabled) return modal.show('挑战榜', ['云服务未启用，暂时无法查看挑战榜。'])
   let board: VictoryBoard
@@ -169,7 +170,12 @@ export function showVictoryBoard(
       fight: () => {
         if (entry.mine || entry.code === board.myCode) return
         if (!squad) return needTeam(() => inspect(entry))
-        if (board.remaining < 1) return unlock(entry)
+        if (!canFight(board)) {
+          modal.show('今日次数已用完', ['当前服务器仍有每日次数限制，可更新榜单确认或明天再来。'], [
+            { label: '返回', run: () => inspect(entry) }, { label: '更新榜单', run: refresh },
+          ])
+          return
+        }
         const { code, revision } = entry
         const requestId = reserveRunId()
         void request(modal, {
@@ -177,42 +183,16 @@ export function showVictoryBoard(
           send: () => call<'victoryFight'>({ action: 'victoryFight', ...payload, code, revision, requestId }),
           accept: result => {
             board.remaining = result.remaining
-            for (const item of wechat) {
+            for (const item of [...board.world, ...board.friends, ...wechat]) {
               if (item.code === code && item.revision === revision) item.defenses = result.defenses
             }
-            showResult(modal, result, refresh)
+            modal.close()
+            play(result, () => showResult(modal, result, refresh, board.unlimited))
           },
           back: refresh,
         })
       },
     })
-  }
-
-  function unlock(entry: VictoryEntry): void {
-    const back = { label: '返回', run: () => inspect(entry) }
-    if (!canPreviewBonus(board)) {
-      modal.show('今日次数已用完', [
-        '所有榜单每天共用 1 次免费挑战。', '额外挑战暂未开放，明天再来吧。',
-      ], [back, { label: '刷新榜单', run: refresh }])
-      return
-    }
-    const finish = () => {
-      const requestId = reserveRunId()
-      void request(modal, {
-        title: '确认模拟完播',
-        send: () => call<'victoryBonus'>({ action: 'victoryBonus', requestId, isEnded: true }),
-        accept: result => {
-          board = result
-          const current = entries().find(item => item.code === entry.code)
-          if (current) inspect(current)
-          else show()
-        },
-        back: refresh,
-      })
-    }
-    modal.show('测试 · 模拟完播', [
-      '各榜共用的每日免费次数已用完。', '仅模拟，不播放广告。每次完播解锁 1 次挑战，中途退出不加次。',
-    ], [{ label: '中途退出', run: back.run }, { label: '模拟完播', run: finish }])
   }
 
   refresh()

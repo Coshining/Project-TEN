@@ -1,4 +1,3 @@
-import { adPreview } from '../../ads/preview.js'
 import type { Modal, ModalRow } from '../../ui/modal.js'
 import { reportLines } from '../../ui/battle/reports.js'
 import { caption, controls, lineup, portrait } from './lineup.js'
@@ -80,7 +79,7 @@ export function boardRows(board: VictoryBoard, state: BoardPage, actions: BoardA
       },
     },
     caption(hints[tab]),
-    caption(`各榜每日共用 1 次免费 · 剩余 ${board.remaining} 次`, '#216240'),
+    caption(board.unlimited === true ? '挑战不限次数' : `今日各榜共剩 ${board.remaining} 次`, '#216240'),
   ]
   entries.slice(start, start + perPage).forEach((entry, offset) => {
     rows.push(entryRow(entry, start + offset + 1, tab, () => actions.inspect(entry)))
@@ -108,8 +107,8 @@ export function boardRows(board: VictoryBoard, state: BoardPage, actions: BoardA
 
 type Selection = { source?: string; back: () => void; add: () => void; publish: () => void; fight: () => void }
 
-export function canPreviewBonus(board: VictoryBoard): boolean {
-  return adPreview && board.testEnabled
+export function canFight(board: VictoryBoard): boolean {
+  return board.unlimited === true || board.remaining > 0
 }
 
 export function inspectTeam(modal: Modal, board: VictoryBoard, entry: VictoryEntry, actions: Selection): void {
@@ -118,16 +117,17 @@ export function inspectTeam(modal: Modal, board: VictoryBoard, entry: VictoryEnt
   if (entry.mine) {
     rows.push(controls({ label: '发布通关队伍', run: actions.publish }, back))
   } else {
-    const label = !actions.source || board.remaining > 0 ? '直接挑战' : canPreviewBonus(board) ? '模拟解锁' : '次数已用完'
+    const label = !actions.source ? '如何出战' : canFight(board) ? '直接挑战' : '查看次数'
     const source = actions.source ? `出战：${actions.source}` : '通关普通冒险后可出战'
-    rows.push(caption(`${source} · 剩余 ${board.remaining} 次`, '#216240'))
+    const quota = board.unlimited === true ? '不限次数' : `剩余 ${board.remaining} 次`
+    rows.push(caption(`${source} · ${quota}`, '#216240'))
     if (!entry.friend) rows.push(controls({ label: '加游戏内擂友', run: actions.add }, back))
     rows.push(controls({ label, run: actions.fight }, entry.friend ? back : undefined))
   }
   modal.showRows(entry.mine ? '我的守擂队伍' : `擂主 ${entry.code}`, rows)
 }
 
-export function showResult(modal: Modal, result: VictoryResult, refresh: () => void): void {
+export function showResult(modal: Modal, result: VictoryResult, refresh: () => void, unlimited = false): void {
   const { battle, team, opponent, defenses, remaining } = result
   const last = battle.frames[battle.frames.length - 1]
   const summary: ModalRow = {
@@ -155,11 +155,11 @@ export function showResult(modal: Modal, result: VictoryResult, refresh: () => v
     },
   }
   const report = () => modal.show('挑战战报', reportLines(battle), [
-    { label: '返回战果', run: () => showResult(modal, result, refresh) },
+    { label: '返回战果', run: () => showResult(modal, result, refresh, unlimited) },
   ])
   modal.showRows(`挑战结果 · ${battle.result}`, [
     summary, caption(`对战 ${last.time} 秒 · 对方守擂 ${defenses} 次`),
-    caption(battle.fact), caption(`今日各榜共剩 ${remaining} 次`, '#216240'),
+    caption(battle.fact), caption(unlimited ? '挑战不限次数' : `今日各榜共剩 ${remaining} 次`, '#216240'),
     controls({ label: '返回榜单', run: refresh }, { label: '查看战报', run: report }),
   ])
 }
