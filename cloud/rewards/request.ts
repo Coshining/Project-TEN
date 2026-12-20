@@ -1,5 +1,4 @@
 import { prices } from '../../src/collection/catalog.js'
-import { freeRewards } from '../../src/collection/protocol.js'
 import type { CollectionRequest, Decoration, Exhibit, ProfileRequest, VillageAction } from '../../src/collection/protocol.js'
 import { species } from '../../src/game/model.js'
 import { requireThat, runId } from '../core/check.js'
@@ -30,7 +29,7 @@ function profile(event: object): ProfileRequest {
   const request: ProfileRequest = { action: 'profile' }
   if ('runId' in event) request.runId = runId(event.runId)
   if ('prepare' in event) {
-    requireThat(request.runId && (event.prepare === 'double' || event.prepare === 'party'), 'INVALID', '视频预登记无效')
+    requireThat(request.runId && event.prepare === 'party', 'INVALID', '视频预登记无效')
     request.prepare = event.prepare
   }
   if ('enterParty' in event) {
@@ -53,12 +52,9 @@ export function parseRequest(event: unknown): CollectionRequest {
   }
   requireThat(action === 'reward' && 'kind' in event && 'runId' in event, 'INVALID', '奖励请求无效')
   const { kind } = event
-  requireThat(kind === 'base' || kind === 'double' || kind === 'party', 'INVALID', '奖励类型无效')
+  requireThat(kind === 'base' || kind === 'party', 'INVALID', '奖励类型无效')
   const id = runId(event.runId)
   if (kind === 'base') return { action, kind, runId: id }
-  if (freeRewards && kind === 'double' && !('receipt' in event) && !('isEnded' in event)) {
-    return { action, kind, runId: id }
-  }
   requireThat('isEnded' in event && event.isEnded === true, 'FORBIDDEN', '未确认视频完播')
   requireThat('receipt' in event && typeof event.receipt === 'string' && /^[a-f0-9]{48}$/.test(event.receipt),
     'INVALID', '完播凭据无效')

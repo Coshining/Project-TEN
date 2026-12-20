@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { economy, emptyCollection, village } from '../../src/collection/catalog.js'
+import { emptyCollection, village } from '../../src/collection/catalog.js'
 import { freeRewards } from '../../src/collection/protocol.js'
 import type {
   Collection, ProfileRequest, ProfileResponse, RewardRequest, RewardResponse, RunLedger, VideoClaim, VideoTicket,
@@ -26,20 +26,18 @@ async function ordinary(context: RewardContext, id: string): Promise<Game> {
   return game
 }
 
-async function prepare(
-  store: RewardStore, ledger: RunLedger, game: Game, kind: VideoTicket['kind'],
-): Promise<VideoTicket> {
+async function prepare(store: RewardStore, ledger: RunLedger, game: Game): Promise<VideoTicket> {
   const adUnitId = adUnit()
   requireThat(adUnitId, 'UNAVAILABLE', '激励视频未配置或已关闭')
-  requireThat(ledger.base && !game.tutorial && !ledger[kind], 'FORBIDDEN', '本局不可领取该视频奖励')
-  requireThat(kind !== 'party' || cleared(game), 'FORBIDDEN', '普通冒险通关后才能参加狂欢')
+  requireThat(ledger.base && !game.tutorial && !ledger.party, 'FORBIDDEN', '本局不可领取狂欢资格')
+  requireThat(cleared(game), 'FORBIDDEN', '普通冒险通关后才能参加狂欢')
   const runId = game.id
-  const document = store.ticket(runId, kind)
+  const document = store.ticket(runId, 'party')
   const previous = await document.read()
   const now = Date.now()
-  if (previous && previous.expiresAt > now && previous.adUnitId === adUnitId) return previous
+  if (previous?.kind === 'party' && previous.expiresAt > now && previous.adUnitId === adUnitId) return previous
   const receipt = randomBytes(24).toString('hex')
-  const ticket = { runId, kind, adUnitId, receipt, expiresAt: now + 24 * 60 * 60 * 1000 }
+  const ticket: VideoTicket = { runId, kind: 'party', adUnitId, receipt, expiresAt: now + 24 * 60 * 60 * 1000 }
   await document.write(ticket)
   return ticket
 }
@@ -50,7 +48,7 @@ async function confirm(store: RewardStore, request: RewardRequest, ledger: RunLe
   const ticket = await store.ticket(claim.runId, claim.kind).read()
   requireThat(ticket && ticket.runId === claim.runId && ticket.kind === claim.kind && ticket.receipt === claim.receipt,
     'FORBIDDEN', '完播凭据与本局奖励不符')
-  if (!ledger[claim.kind]) {
+  if (!ledger.party) {
     requireThat(ticket.expiresAt > Date.now(), 'EXPIRED', '完播凭据已过期')
     const unit = adUnit()
     requireThat(unit && ticket.adUnitId === unit, 'UNAVAILABLE', '视频奖励暂不可用')
@@ -62,19 +60,11 @@ async function reward(store: RewardStore, game: Game, request: RewardRequest): P
   const record = store.ledger(game.id)
   const ledger = await record.read() ?? emptyLedger(game.id)
   const collection = await store.collection.read() ?? emptyCollection()
-  if (freeRewards && request.kind === 'double' && !request.receipt) {
-    requireThat(ledger.runId === game.id && ledger.base, 'FORBIDDEN', '请先领取本局基础材料')
-    if (ledger.double) return { runId: game.id, granted: false, materials: collection.materials }
-    const materials = collection.materials + economy.base
-    await store.collection.write({ ...collection, materials })
-    await record.write({ ...ledger, double: true })
-    return { runId: game.id, granted: true, materials }
-  }
   const verified = request.kind === 'base' ? undefined : await confirm(store, request, ledger)
   const grant = grantReward({ collection, ledger }, game, request, verified)
   requireThat(grant, 'FORBIDDEN', '本局不符合奖励条件')
   if (grant.response.granted) {
-    if (request.kind !== 'party') await store.collection.write(grant.collection)
+    if (request.kind === 'base') await store.collection.write(grant.collection)
     await record.write(grant.ledger)
   }
   return grant.response
@@ -86,9 +76,9 @@ async function profile(
   const ledger = request.runId ? await store.ledger(request.runId).read() ?? null : null
   const response: ProfileResponse = { collection, ledger, videoEnabled: !freeRewards && Boolean(adUnit()) && !game?.tutorial }
   if (request.prepare) {
-    requireThat(!freeRewards, 'UNAVAILABLE', '奖励已免费开放，请更新游戏后直接领取')
+    requireThat(!freeRewards, 'UNAVAILABLE', '请更新游戏后直接进入狂欢')
     requireThat(game && ledger, 'FORBIDDEN', '请先领取本局基础材料')
-    response.ticket = await prepare(store, ledger, game, request.prepare)
+    response.ticket = await prepare(store, ledger, game)
   }
   if (request.enterParty) {
     requireThat(game && ledger, 'FORBIDDEN', '本局没有狂欢资格')
