@@ -24,7 +24,7 @@ export type Round = {
 export function createRound(entry: PartyEntry): Round {
   const team = entry.team.map(member => ({ ...member, traits: { ...member.traits } }))
   const extras = Array.from({ length: entry.extra }, () => species[Math.floor(Math.random() * species.length)]!)
-  return { team, extras, count: total - entry.extra, message: '点队员融合，或让新动物单独加入' }
+  return { team, extras, count: total - entry.extra, message: '十五只狂欢' }
 }
 
 export function deal(round: Round, target: number): Round {

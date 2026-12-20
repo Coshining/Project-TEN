@@ -46,8 +46,8 @@ export class Party {
 
   private readonly inspect = (): void => {
     showEnemyProfile(this.modal, lion, [
-      '再分配五只动物，最后一只分配后自动开战。',
-      '点队员融合，或选单独加入。狂欢不计入排名与正式战绩。',
+      '十五只狂欢的隐藏首领，最后一只分配后自动开战。',
+      '点队员融合，点「加入队伍」单独上场。狂欢不计入排名与正式战绩。',
     ])
   }
 
@@ -83,7 +83,7 @@ export class Party {
     }
     const current = this.state
     if (current.phase === 'draft') {
-      draft(view, current.round, {
+      draft(view, this.modal, current.round, {
         assign: target => this.assign(current.round, target, timeMs),
         inspect: this.inspect,
         quit: this.confirmExit,
