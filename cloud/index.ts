@@ -6,9 +6,10 @@ import { daily, enroll, ranking, submitDaily } from './daily.js'
 import { create, history, lookup, replay, start, submitDuel } from './friends.js'
 import { load, loadOrdinary, save } from './ordinary.js'
 import { handleRewards } from './rewards/index.js'
+import { victory, type VictoryRequest } from './victory/index.js'
 
 type GameRequest = Exclude<TenRequest, CollectionRequest>
-type TransactionRequest = Exclude<GameRequest, { action: 'submitDaily' | 'ranking' }>
+type TransactionRequest = Exclude<GameRequest, VictoryRequest | { action: 'submitDaily' | 'ranking' }>
 
 async function dispatch(store: Store, request: TransactionRequest): Promise<TenData<TransactionRequest['action']>> {
   switch (request.action) {
@@ -26,7 +27,14 @@ async function dispatch(store: Store, request: TransactionRequest): Promise<TenD
   }
 }
 
-async function perform(owner: string, request: GameRequest) {
+async function perform(owner: string, request: GameRequest, context: unknown) {
+  switch (request.action) {
+    case 'victoryBoard':
+    case 'victoryPublish':
+    case 'victoryFriend':
+    case 'victoryBonus':
+    case 'victoryFight': return victory(owner, request, context)
+  }
   if (request.action === 'ranking') return ranking(owner, request.date)
   if (request.action === 'submitDaily') {
     const { date, cleared, score } = await atomic(owner, store => submitDaily(store, request.game))
@@ -40,7 +48,7 @@ function failure(error: unknown): TenError {
   return { ok: false, code: 'UNAVAILABLE', message: '云服务暂时无法确认，请稍后重试' }
 }
 
-export async function main(event: unknown): Promise<TenResponse> {
+export async function main(event: unknown, context?: unknown): Promise<TenResponse> {
   try {
     requireThat(event && typeof event === 'object' && 'action' in event && typeof event.action === 'string',
       'INVALID', '缺少操作类型')
@@ -55,7 +63,7 @@ export async function main(event: unknown): Promise<TenResponse> {
         loadOrdinary: id => atomic(owner, store => loadOrdinary(store, id)),
       })
     }
-    return { ok: true, data: await perform(owner, event as GameRequest) }
+    return { ok: true, data: await perform(owner, event as GameRequest, context) }
   } catch (error) {
     return failure(error)
   }
