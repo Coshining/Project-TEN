@@ -156,11 +156,10 @@ export class Finals {
   }
 
   private actions(result: Result): { primary: Action; more: Action[] } {
-    const menu = { label: '竞技菜单', run: this.controls.menu }
     if (!('battle' in result)) {
       const standings = { label: '查看当日榜单', run: () => showStandings(this.modal, result.board) }
-      const retry = { label: '再试今日题', run: () => this.controls.rematch() }
-      return result.cleared ? { primary: standings, more: [retry, menu] } : { primary: retry, more: [standings, menu] }
+      const retry = { label: '直接再试', run: () => this.controls.rematch() }
+      return result.cleared ? { primary: standings, more: [retry] } : { primary: retry, more: [standings] }
     }
     const defending = result.role === 'defender'
     const replay = { label: '回放', run: () => {
@@ -173,10 +172,10 @@ export class Finals {
       `攻方：${result.battle.fact}`,
       '以下伤害排行与日志结论按攻方视角记录。', ...reportLines(result.battle),
     ]) }
-    if (defending || result.outcome === 'captured') return { primary: replay, more: [report, menu] }
+    if (defending || result.outcome === 'captured') return { primary: replay, more: [report] }
     const label = result.outcome === 'stale' ? '挑战新擂主' : '再战'
     const primary = { label, run: () => this.controls.rematch(result.challengeId) }
-    return { primary, more: [replay, report, menu] }
+    return { primary, more: [replay, report] }
   }
 
   private settlement(view: View, result: Result, time: number): void {

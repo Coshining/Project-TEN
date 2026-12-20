@@ -45,7 +45,7 @@ export class EndScreen {
     const height = view.bottom - view.top < 590 ? 46 : 52
     const controls = view.bottom - height - 10
     const shortcuts: Action[] = []
-    if (won && menu.share) shortcuts.push({ label: '分享并上榜', run: menu.share })
+    if (won && menu.share) shortcuts.push({ label: '分享挑战', run: menu.share })
     if (won && menu.board) shortcuts.push({ label: '挑战榜', run: menu.board })
     if (won && menu.party) shortcuts.push(menu.party)
     const first = shortcuts.length ? controls - height - 8 : controls
@@ -55,7 +55,7 @@ export class EndScreen {
     if (won && menu.share) {
       const hintTop = summaryBottom - 24
       view.panel(12, hintTop, inner, 24, '#fff6dc', 10)
-      view.text('点分享即匿名发布并打开微信面板，取消发送不撤榜',
+      view.text('通关队伍已自动上榜，分享挑战卡邀请好友来攻擂',
         view.width / 2, hintTop + 12, 14, undefined, inner - 12)
       summaryBottom = hintTop - gap
     }

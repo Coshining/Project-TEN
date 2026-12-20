@@ -48,16 +48,21 @@ function entryRow(entry: VictoryEntry, rank: number, tab: Tab, inspect: () => vo
   }
 }
 
-function navigation(page: number, pages: number, actions: BoardActions): ModalRow {
-  return {
+function navigation(page: number, pages: number, actions: BoardActions): ModalRow[] {
+  return [{
     height: 52,
     draw(view, left, top, width) {
-      const right = left + width - 86
       if (page > 0) view.button('上一页', left, top + 4, 86, 44, () => actions.turn(page - 1), '#ffedca')
-      if (page + 1 < pages) view.button('下一页', right, top + 4, 86, 44, () => actions.turn(page + 1), '#ffedca')
-      view.button(`刷新 ${page + 1}/${pages}`, left + 94, top + 4, width - 188, 44, actions.refresh, '#ffedca')
+      if (page + 1 < pages) view.button('下一页', left + width - 86, top + 4, 86, 44,
+        () => actions.turn(page + 1), '#ffedca')
+      view.text(`${page + 1} / ${pages}`, left + width / 2, top + 26, 15, '#805027', 80)
     },
-  }
+  }, {
+    height: 52,
+    draw(view, left, top, width) {
+      view.button('更新榜单', left + 48, top + 4, width - 96, 44, actions.refresh, '#ffedca')
+    },
+  }]
 }
 
 type BoardPage = { tab: Tab; index: number; entries: VictoryEntry[]; error?: string; settings?: () => void }
@@ -92,7 +97,7 @@ export function boardRows(board: VictoryBoard, state: BoardPage, actions: BoardA
   } else if (!entries.length) {
     rows.push(caption(empty[tab]))
   }
-  rows.push(navigation(page, pages, actions))
+  rows.push(...navigation(page, pages, actions))
   const mine = board.mine
   const buttons = [{ label: '擂友码', run: actions.codes, color: '#ffe6ad' }]
   if (mine) buttons.push({ label: '我的擂台', run: () => actions.inspect(mine), color: '#ffcf42' })
