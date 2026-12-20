@@ -17,6 +17,7 @@ type Records = VictoryRecords & {
   quota: { minute: number; count: number; day: number; total: number }
   run: Binding
   latest: { runId: string }
+  latestVictory: { runId: string }
   challenge: Host
   code: { id: string }
   published: { id: string }

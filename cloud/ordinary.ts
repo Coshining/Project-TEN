@@ -1,10 +1,46 @@
-import type { Game } from '../src/game/rules.js'
+import { version, type Game } from '../src/game/rules.js'
 import type { CloudSave, TenRequest } from '../src/online/protocol.js'
-import { completed, extendsGame, rebuild, requireThat, runId } from './core/check.js'
+import { completed, extendsGame, rebuild, Refusal, requireThat, runId } from './core/check.js'
 import type { Store } from './core/store.js'
 
+function won({ game, history }: ReturnType<typeof rebuild>): boolean {
+  const final = history[2]
+  return game.phase === 'result' && game.count === 10 && final?.stage === 10 && final.battle.result === '胜利'
+}
+
+async function savedVictory(store: Store, id: string): Promise<Game | undefined> {
+  const binding = await store.read('run', store.personal(id))
+  if (binding?.kind !== 'ordinary') return
+  const { game } = binding.save
+  if (game.id !== id || game.version !== version || game.phase !== 'result') return
+  try {
+    const result = rebuild(game)
+    if (won(result)) return result.game
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error
+  }
+}
+
+export async function recentVictory(store: Store): Promise<Game | undefined> {
+  const recent = await store.read('latestVictory', store.owner)
+  if (recent) {
+    const game = await savedVictory(store, recent.runId)
+    if (game) return game
+  }
+  const latest = await store.read('latest', store.owner)
+  if (latest && latest.runId !== recent?.runId) return savedVictory(store, latest.runId)
+}
+
+async function preserveVictory(store: Store, result: ReturnType<typeof rebuild>): Promise<string | undefined> {
+  if (won(result)) return result.game.id
+  if (await store.read('latestVictory', store.owner)) return
+  const latest = await store.read('latest', store.owner)
+  if (latest && latest.runId !== result.game.id) return (await savedVictory(store, latest.runId))?.id
+}
+
 export async function save(store: Store, request: TenRequest<'save'>): Promise<CloudSave> {
-  const { game } = rebuild(request.game)
+  const result = rebuild(request.game)
+  const { game } = result
   const key = store.personal(game.id)
   const binding = await store.read('run', key)
   requireThat(!binding || binding.kind === 'ordinary', 'FORBIDDEN', '竞技对局不能转存为普通冒险')
@@ -15,9 +51,11 @@ export async function save(store: Store, request: TenRequest<'save'>): Promise<C
     if (game.events.length === saved.events.length) return previous
   }
   requireThat(request.revision === (previous?.revision ?? 0), 'CONFLICT', '云存档版本已更新')
+  const victory = await preserveVictory(store, result)
   const next = { game, revision: request.revision + 1, savedAt: store.now }
   await store.write('run', key, { kind: 'ordinary', save: next })
   await store.write('latest', store.owner, { runId: game.id })
+  if (victory) await store.write('latestVictory', store.owner, { runId: victory })
   return next
 }
 
