@@ -1,4 +1,5 @@
 import type { Challenge } from '../protocol.js'
+import { exportShareImage } from './share-image.js'
 
 type Launch = { query?: { challenge?: string; challengeId?: string }; scene?: number }
 
@@ -6,17 +7,19 @@ declare const wx: {
   getLaunchOptionsSync?(): Launch
   onShow?(handler: (launch: Launch) => void): void
   onHide?(handler: () => void): void
-  shareAppMessage?(card: { title: string; query: string; fail: () => void }): void | Promise<void>
+  shareAppMessage?(card: { title: string; query: string; imageUrl: string; fail: () => void }): void | Promise<void>
   getClipboardData?(options: { success: (result: { data: string }) => void; fail: () => void }): void
   setClipboardData?(options: { data: string; success: () => void; fail: () => void }): void
 }
 
 let hidden = false
+let shareRevision = 0
 
 export function onBackground(flush: () => void): void {
   if (typeof wx === 'undefined') return
   wx.onHide?.(() => {
     hidden = true
+    shareRevision++
     flush()
   })
   wx.onShow?.(() => { hidden = false })
@@ -52,15 +55,26 @@ export function copyCode(code: string): Promise<void> {
   })
 }
 
-function shareTitle(card: Challenge): string {
-  if (card.kind === 'rescue') return '这关我没过！同样的十只动物，你能帮我打败首领吗？'
-  if (card.kind === 'blind') return '相同的十只动物，你会怎么分？来一场盲战！'
-  return `${card.star.form ?? card.star.kind} 已守擂 ${card.defenses} 次，来攻擂！`
+const titles: Record<Challenge['kind'], string> = {
+  arena: '同样的十只，你能打赢我的队伍吗？',
+  rescue: '这关我没过，换你来搭配这十只？',
+  blind: '同题盲战！一样的十只，看谁更会搭配',
 }
 
-export function share(card: Challenge, fail: () => void): void {
-  if (hidden || typeof wx === 'undefined' || !wx.shareAppMessage) throw new Error('暂时无法分享卡片。')
-  const query = `challengeId=${encodeURIComponent(card.id)}`
-  const pending = wx.shareAppMessage({ title: shareTitle(card), query, fail })
-  if (pending) void pending.catch(fail)
+export async function share(card: Challenge, fail: () => void, current: () => boolean): Promise<boolean> {
+  const revision = ++shareRevision
+  try {
+    if (hidden || typeof wx === 'undefined' || !wx.shareAppMessage) throw new Error('暂时无法分享卡片。')
+    const title = titles[card.kind]
+    const query = `challengeId=${encodeURIComponent(card.id)}`
+    const image = exportShareImage(card)
+    const imageUrl = typeof image === 'string' ? image : await image
+    if (hidden || revision !== shareRevision || !current()) return false
+    const pending = wx.shareAppMessage({ title, query, imageUrl, fail })
+    if (pending) void pending.catch(fail)
+    return true
+  } catch {
+    if (revision === shareRevision && current()) fail()
+    return false
+  }
 }

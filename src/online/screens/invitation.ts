@@ -33,13 +33,11 @@ export function showInvitation(
     if (!current() || !active() || now - lastAttempt < 1000) return
     lastAttempt = now
     const token = ++revision
-    const fail = () => feedback(token, '未确认分享，可复制短码发给好友。')
-    try {
-      share(card, fail)
-      track('分享发起', runId, card.kind)
-    } catch {
-      fail()
-    }
+    const fail = () => feedback(token, '未能分享卡片，请复制短码发给好友。')
+    const valid = () => token === revision && active() && current()
+    void share(card, fail, valid).then(invoked => {
+      if (invoked) track('分享发起', runId, card.kind)
+    })
   }
 
   function display(notice: string): void {
