@@ -16,7 +16,7 @@ import { showStandings } from './standings.js'
 type DailyFinish = DailyResult & { verdict: Battle['result'] }
 type Result = DailyFinish | DuelResult
 type Action = { label: string; run: () => void }
-type Summary = { title: string; won: boolean | null; context: string; detail: string; tip: string }
+type Summary = { title: string; won: boolean | null; context: string; detail: string; best?: string; tip: string }
 type Controls = {
   leave: () => void
   rematch: (key?: string) => void
@@ -41,17 +41,26 @@ async function submit(game: Game, ticket: Ticket): Promise<Result> {
   return result
 }
 
+const progressText = {
+  improved: '刷新个人最佳',
+  tied: '追平个人最佳',
+  kept: '未超个人最佳',
+}
+
 function dailySummary(result: DailyFinish): Summary {
-  const { cleared, verdict, board } = result
+  const { cleared, verdict, board, progress } = result
   const draw = !cleared && verdict === '平局'
   const timeout = !cleared && verdict === '未通关'
-  const best = board.best?.rank ? `个人最佳成绩 · 当前第 ${board.best.rank} 名` : '查看榜单，对比通关用时'
+  const best = board.best ?? board.leaders.find(entry => entry.mine)
+  const status = !cleared ? '本局不排名' : progress ? progressText[progress] : ''
+  const rank = best?.rank ? `个人最佳排名 · 第 ${best.rank} 名` : '查看榜单，对比通关用时'
   return {
     title: cleared ? '每日通关！' : draw ? '每日平局' : timeout ? '挑战超时' : '挑战失败',
     won: draw ? null : cleared,
-    context: `${board.date} · ${cleared ? '每日挑战' : '本局不排名'}`,
-    detail: scoreLine(result.score),
-    tip: cleared ? best : timeout ? '再试时，把一次融合留给主攻队员' : '再试时，先给前排融合一次提升生命',
+    context: `${board.date} · 已提交${status ? ` · ${status}` : ''}`,
+    detail: `本局成绩　${scoreLine(result.score)}`,
+    best: `个人最佳　${best ? scoreLine(best) : cleared ? '暂无数据' : '尚未通关'}`,
+    tip: cleared ? rank : timeout ? '再试时，把一次融合留给主攻队员' : '再试时，先给前排融合一次提升生命',
   }
 }
 
@@ -188,9 +197,16 @@ export class Finals {
     const card = top + Math.max(90, height - 272)
     drawResultBanner(view, summary.title, summary.won, top, card, time)
     view.panel(16, card + 6, view.width - 32, 126, '#fff6dc', 22)
-    view.text(summary.context, center, card + 32, 18, undefined, 300)
-    view.text(summary.detail, center, card + 67, 17, '#70401e', 300)
-    view.text(summary.tip, center, card + 103, 15, '#246348', 300)
+    if (summary.best) {
+      view.text(summary.context, center, card + 27, 16, undefined, 300)
+      view.text(summary.detail, center, card + 56, 16, '#70401e', 300)
+      view.text(summary.best, center, card + 83, 16, '#246348', 300)
+      view.text(summary.tip, center, card + 111, 14, '#815535', 300)
+    } else {
+      view.text(summary.context, center, card + 32, 18, undefined, 300)
+      view.text(summary.detail, center, card + 67, 17, '#70401e', 300)
+      view.text(summary.tip, center, card + 103, 15, '#246348', 300)
+    }
     view.button(primary.label, 32, card + 148, 296, 56, primary.run)
     view.button('返回', 32, card + 216, 142, 48, this.controls.leave, '#fff2c6')
     view.button('更多', 186, card + 216, 142, 48, () => {
