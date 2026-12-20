@@ -2,6 +2,7 @@ import { Ads } from './ads/index.js'
 import { adPreview } from './ads/preview.js'
 import { drawMeadow } from './art/index.js'
 import { AudioBus } from './audio/index.js'
+import { wechat } from './audio/wechat.js'
 import { Navigation } from './home/navigation.js'
 import { drawHome } from './home/screen.js'
 import { enabled as cloudEnabled } from './online/client.js'
@@ -28,6 +29,9 @@ const village = new Village(modal, online.save)
 const party = new Party(audio, modal)
 const navigation = new Navigation(session, modal, online, village, party)
 const ads = new Ads(modal, navigation.startParty, () => village.refresh())
+let hiddenAt: number | undefined
+let backgroundMs = 0
+let framePending = false
 
 session.onCommit = game => {
   online.commit(game)
@@ -72,7 +76,7 @@ function history(kind: 'log' | 'rank'): void {
 function drawScene(timeMs: number): void {
   const { phase, game } = session
   const { reducedMotion } = settings
-  const sceneryTime = reducedMotion ? 0 : timeMs
+  const sceneryTime = reducedMotion ? 0 : timeMs - backgroundMs
   drawMeadow(view.ctx, view.width, view.height, sceneryTime)
   online.checkClosed()
   if (online.replaying) {
@@ -127,12 +131,36 @@ function drawScene(timeMs: number): void {
   }
 }
 
+function scheduleFrame(): void {
+  if (framePending || hiddenAt !== undefined) return
+  framePending = true
+  requestAnimationFrame(frame)
+}
+
 function frame(): void {
+  framePending = false
+  if (hiddenAt !== undefined) return
   view.begin()
   drawScene(Date.now())
   modal.draw(view)
   settings.draw(view, audio, navigation.home && !modal.visible ? undefined : navigation.goHome)
-  requestAnimationFrame(frame)
+  scheduleFrame()
 }
 
-requestAnimationFrame(frame)
+wechat?.onHide?.(() => {
+  if (hiddenAt !== undefined) return
+  hiddenAt = Date.now()
+  view.block()
+  session.pause()
+  party.pause()
+  online.pausePlayback()
+})
+
+wechat?.onShow?.(() => {
+  if (hiddenAt === undefined) return
+  backgroundMs += Math.max(0, Date.now() - hiddenAt)
+  hiddenAt = undefined
+  scheduleFrame()
+})
+
+scheduleFrame()
