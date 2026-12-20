@@ -2,13 +2,41 @@ import { economy } from '../collection/catalog.js'
 import type { PartyEntry, VideoKind } from '../collection/protocol.js'
 import type { Game } from '../game/rules.js'
 import type { Modal } from '../ui/modal.js'
-import { previewRun } from './preview-run.js'
+import { partyPreviewStatus, previewRun, resultPreview } from './preview-run.js'
 
 declare const __WX_AD_PREVIEW__: boolean
 
 export const adPreview = typeof __WX_AD_PREVIEW__ !== 'undefined' && __WX_AD_PREVIEW__
 
 const names: Record<VideoKind, string> = { party: '狂欢模式', double: '双倍材料' }
+const partyLabels = { available: '狂欢·测试', pending: '补领·测试', claimed: '狂欢已领取' }
+
+export function partyPreview(modal: Modal, game: Game, launch: (entry: PartyEntry) => void) {
+  if (!adPreview || game.phase !== 'result') return
+  return { label: partyLabels[partyPreviewStatus(game)], run: () => {
+    const run = resultPreview(game, true)
+    if (!run) {
+      modal.show('无法开始狂欢', ['未能重演本局胜利阵容，未发放测试奖励。'])
+      return
+    }
+    if (run.status('party') === 'claimed') {
+      modal.show('狂欢测试 · 已领取', ['本局不重复发放。可免费重开，或重置本局全部模拟奖励。'], [
+        { label: '重置本局测试', run: () => {
+          run.reset()
+          modal.close()
+        } },
+      ])
+      return
+    }
+    if (run.status('party') === 'available') run.watch('party', true)
+    const entry = run.redeem('party')
+    if (!entry || entry === 'double') {
+      modal.show('狂欢测试', ['模拟完播未能领取狂欢，请稍后重试。'])
+      return
+    }
+    launch(entry)
+  } }
+}
 
 export function showAdPreview(modal: Modal, game: Game, launch: (entry: PartyEntry) => void): void {
   if (!adPreview) return
@@ -18,7 +46,8 @@ export function showAdPreview(modal: Modal, game: Game, launch: (entry: PartyEnt
     return
   }
 
-  const source = run.sample ? 'T01 同题示例通关队伍（非教学）。' : '使用本局普通冒险的通关队伍。'
+  const source = run.source === 'sample' ? 'T01 同题示例通关队伍（非教学）。'
+    : run.source === 'won' ? '使用本局通关队伍。' : '本局未通关，仅测试双倍材料。'
   const balance = () => `模拟材料：${run.initialMaterials} → ${run.materials}`
   const back = { label: '返回测试', run: () => menu() }
   const reset = { label: '重置测试', run: () => {
@@ -32,9 +61,9 @@ export function showAdPreview(modal: Modal, game: Game, launch: (entry: PartyEnt
       notice ?? '只模拟视频，不播放广告，不改存档。',
       source,
       balance(),
-      `狂欢：${status[run.status('party')]}　双倍：${status[run.status('double')]}`,
+      `狂欢：${run.source === 'lost' ? '未解锁' : status[run.status('party')]}　双倍：${status[run.status('double')]}`,
     ], [
-      { label: names.party, run: () => choose('party') },
+      ...(run.source === 'lost' ? [] : [{ label: names.party, run: () => choose('party') }]),
       { label: names.double, run: () => choose('double') },
       reset,
     ])

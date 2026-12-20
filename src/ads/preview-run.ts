@@ -4,6 +4,8 @@ import { acknowledge, cleared, emptyLedger, finalGame, grantReward, queueVideo, 
 import { simulate } from '../combat/index.js'
 import { allocate, begin, type Game, settle } from '../game/rules.js'
 
+type Source = 'won' | 'lost' | 'sample'
+
 function example(): Game {
   let game = begin({ id: 'preview-T01', seed: 1, start: '原班再试', startedAt: 0 })
   for (const target of [0, 1, 1, 0, 1, 0, 6, 4, 4, 6]) {
@@ -20,8 +22,16 @@ export class PreviewRun {
   private pending: VideoClaim[] = []
   private state: RewardState
 
-  constructor(private readonly game: Game, readonly sample: boolean, private readonly base: RewardState) {
+  constructor(private readonly game: Game, readonly source: Source, private readonly base: RewardState) {
     this.state = base
+  }
+
+  matches(game: Game): boolean {
+    return this.game.seed === game.seed && this.game.events.every((event, index) => {
+      const current = game.events[index]
+      return current?.action === event.action &&
+        (!('target' in event) || ('target' in current && current.target === event.target))
+    })
   }
 
   reset(): void {
@@ -65,18 +75,32 @@ export class PreviewRun {
 
 const runs = new Map<string, PreviewRun>()
 
-export function previewRun(input: Game): PreviewRun | undefined {
-  const result = input.phase === 'result' && !input.tutorial ? finalGame(input, input.id) : undefined
-  const won = result && !result.tutorial && cleared(result) ? result : undefined
-  const key = won ? `won:${won.id}` : `sample:${input.id}`
+function prepare(game: Game, source: Source, key = `${source}:${game.id}`): PreviewRun | undefined {
   const existing = runs.get(key)
-  if (existing) return existing
-  const game = won ?? example()
-  if (!won && !cleared(game)) return
+  if (existing) return existing.matches(game) ? existing : undefined
   const empty = { collection: emptyCollection(), ledger: emptyLedger(game.id) }
   const base = grantReward(empty, game, { action: 'reward', kind: 'base', runId: game.id })
   if (!base?.response.granted) return
-  const run = new PreviewRun(game, !won, base)
+  const run = new PreviewRun(game, source, base)
   runs.set(key, run)
   return run
+}
+
+export function partyPreviewStatus(game: Game): ReturnType<PreviewRun['status']> {
+  return runs.get(`won:${game.id}`)?.status('party') ?? 'available'
+}
+
+export function resultPreview(input: Game, victoryOnly: boolean): PreviewRun | undefined {
+  const result = finalGame(input, input.id)
+  if (!result) return
+  const won = cleared(result)
+  if (!won && (victoryOnly || result.tutorial)) return
+  const game = result.tutorial ? finalGame({ ...result, start: '原班再试' }, result.id) : result
+  if (game) return prepare(game, won ? 'won' : 'lost')
+}
+
+export function previewRun(input: Game): PreviewRun | undefined {
+  if (input.phase === 'result') return resultPreview(input, false)
+  const game = example()
+  if (cleared(game)) return prepare(game, 'sample', `sample:${input.id}`)
 }
