@@ -10,7 +10,8 @@ type RelationData = {
   watermark?: { appid: string }
 }
 
-type OpenData = { list: { cloudID: string; data?: RelationData }[] }
+type OpenItem = { cloudID?: string; data: RelationData } | RelationData
+type OpenData = { errCode?: number; list: OpenItem[] }
 type DefenseQuery = {
   limit(count: number): DefenseQuery
   get(): Promise<{ data: { value: Defense }[] }>
@@ -28,29 +29,49 @@ const cloud = sdk as {
   database(): Database
 }
 
-const authorization = '无法验证微信互动好友，请确认已授权后重新获取好友榜'
+const invalidData = '微信未返回有效的互动好友数据，请重新获取。'
+const invalidId = '微信好友凭据无效，请刷新好友榜。'
 const batchSize = 20
 const parallelism = 4
 
-async function friendOwners(owner: string, cloudID: string): Promise<string[]> {
-  requireThat(typeof cloudID === 'string' && cloudID.length > 0 && cloudID.trim() === cloudID,
-    'INVALID', '请通过微信授权获取互动好友')
+function openFailure(error: unknown): Refusal {
+  const code = error && typeof error === 'object' && 'errCode' in error ? Number(error.errCode) : undefined
+  switch (code) {
+    case -601004: return new Refusal('FORBIDDEN', '小游戏暂无微信开放数据读取权限，请联系开发者。')
+    case -601005: return new Refusal('INVALID', invalidId)
+    case -601006: return new Refusal('EXPIRED', '微信好友凭据已过期，请刷新好友榜。')
+    case -601007: return new Refusal('FORBIDDEN', '微信好友凭据与当前账号不符，请重新获取。')
+    default: return new Refusal('UNAVAILABLE', '微信开放数据读取失败，请稍后刷新好友榜。')
+  }
+}
+
+async function readRelations(cloudID: string): Promise<RelationData> {
+  requireThat(typeof cloudID === 'string' && /^\S+$/.test(cloudID), 'INVALID', invalidId)
+  requireThat(typeof cloud.getOpenData === 'function', 'VERSION', '云端暂不支持微信开放数据，请联系开发者。')
   let response: OpenData
   try {
     response = await cloud.getOpenData({ list: [cloudID] })
-  } catch {
-    throw new Refusal('FORBIDDEN', authorization)
+  } catch (error) {
+    throw openFailure(error)
   }
-  requireThat(Array.isArray(response?.list) && response.list.length === 1, 'FORBIDDEN', authorization)
+  if (response?.errCode) throw openFailure(response)
+  requireThat(Array.isArray(response?.list) && response.list.length === 1, 'UNAVAILABLE', invalidData)
   const item = response.list[0]
-  requireThat(item?.cloudID === cloudID && item.data && Array.isArray(item.data.list), 'FORBIDDEN', authorization)
-  const { list, watermark } = item.data
+  requireThat(item && typeof item === 'object', 'UNAVAILABLE', invalidData)
+  if ('cloudID' in item) requireThat(item.cloudID === cloudID, 'FORBIDDEN', invalidId)
+  const data = 'data' in item ? item.data : item
+  requireThat(Array.isArray(data?.list), 'UNAVAILABLE', invalidData)
+  return data
+}
+
+async function friendOwners(owner: string, cloudID: string): Promise<string[]> {
+  const { list, watermark } = await readRelations(cloudID)
   if (watermark !== undefined) {
-    requireThat(watermark?.appid && watermark.appid === cloud.getWXContext().APPID, 'FORBIDDEN', authorization)
+    requireThat(watermark?.appid && watermark.appid === cloud.getWXContext().APPID, 'FORBIDDEN', invalidId)
   }
   const owners = new Set<string>()
   for (const friend of list) {
-    requireThat(typeof friend?.openid === 'string' && /^\S+$/.test(friend.openid), 'FORBIDDEN', authorization)
+    requireThat(typeof friend?.openid === 'string' && /^\S+$/.test(friend.openid), 'UNAVAILABLE', invalidData)
     owners.add(digest(friend.openid))
   }
   owners.delete(owner)
