@@ -51,12 +51,14 @@ export class Lobby {
 
   private request<Value>(
     work: () => Promise<Value>, accept: (value: Value) => void, onError?: (message: string) => void,
+    notice = '正在连接云端，关闭可取消等待。',
   ): void {
     const token = ++this.generation
     const runId = this.session.game.id
     this.waiting = true
-    const current = () => token === this.generation && runId === this.session.game.id && this.modal.visible
-    this.modal.show('同资源竞技', ['正在连接云端，关闭可取消等待。'])
+    this.modal.show('同资源竞技', [notice])
+    const active = this.modal.currentPage()
+    const current = () => token === this.generation && runId === this.session.game.id && active()
     void work().then(value => {
       if (!current()) return
       this.waiting = false
@@ -176,8 +178,10 @@ export class Lobby {
   }
 
   private create(kind: ChallengeKind, game: Game, direct = false): void {
+    const publish = direct && kind === 'arena'
     this.request(async () => {
       await this.sync.push(game)
+      if (publish) return call<'create'>({ action: 'create', kind, game, publish: true })
       return call<'create'>({ action: 'create', kind, game })
     }, card => {
       compatible(card)
@@ -188,10 +192,11 @@ export class Lobby {
       this.waiting = true
       showInvitation(this.modal, card, game.id, direct, () => this.generation === token)
     }, message => {
-      this.modal.show('未能生成邀请', [message, '本局结算已保留。'], [
+      const hint = publish ? '本局结算已保留。请到对战大厅查看是否已上榜。' : '本局结算已保留。'
+      this.modal.show('暂未确认邀请', [message, hint], [
         { label: '重试', run: () => this.create(kind, game, direct) },
       ])
-    })
+    }, publish ? '正在发布通关队伍并生成邀请。关闭只停止等待，不会撤回上榜请求。' : undefined)
   }
 
   daily(): void {

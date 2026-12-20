@@ -11,9 +11,11 @@ export function showInvitation(
 ): void {
   let revision = 0
   let lastAttempt = -Infinity
+  let active: () => boolean
+  const published = direct && card.kind === 'arena'
 
   function feedback(token: number, message: string): void {
-    if (token !== revision || !modal.visible || !current()) return
+    if (token !== revision || !active() || !current()) return
     revision++
     display(message)
   }
@@ -28,10 +30,10 @@ export function showInvitation(
 
   function send(): void {
     const now = Date.now()
-    if (!current() || !modal.visible || now - lastAttempt < 1000) return
+    if (!current() || !active() || now - lastAttempt < 1000) return
     lastAttempt = now
     const token = ++revision
-    const fail = () => feedback(token, '无法分享卡片，请复制短码发给好友。')
+    const fail = () => feedback(token, '未确认分享，可复制短码发给好友。')
     try {
       share(card, fail)
       track('分享发起', runId, card.kind)
@@ -42,10 +44,12 @@ export function showInvitation(
 
   function display(notice: string): void {
     const [code, ...details] = cardLines(card)
-    modal.show(titles[card.kind], [code, notice, ...details], [
+    const status = published ? ['通关队伍已上榜。取消微信分享不会发送邀请，也不会撤榜。'] : []
+    modal.show(titles[card.kind], [code, ...status, notice, ...details], [
       { label: '复制短码', run: copy },
       { label: '分享给好友', run: send },
     ])
+    active = modal.currentPage()
   }
 
   display('若未打开微信分享，可复制短码发给好友。')
