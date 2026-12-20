@@ -4,6 +4,10 @@ import type { Modal, ModalRow } from '../../ui/modal.js'
 type CodeEntryOptions = {
   initial: string
   error?: string
+  title?: string
+  hint?: string
+  retryLabel?: string
+  codeName?: string
   submit: (code: string) => void
   back: () => void
   paste: () => Promise<string>
@@ -42,7 +46,7 @@ export function showCodeEntry(modal: Modal, options: CodeEntryOptions): void {
   let finished = false
 
   function edit(next: string): void {
-    if (finished || !modal.visible) return
+    if (finished || !current()) return
     revision++
     reading = false
     pending = ''
@@ -60,25 +64,25 @@ export function showCodeEntry(modal: Modal, options: CodeEntryOptions): void {
   }
 
   async function paste(): Promise<void> {
-    if (finished || reading || pending || !modal.visible) return
+    if (finished || reading || pending || !current()) return
     const request = ++revision
     reading = true
     error = ''
     try {
       const value = await options.paste()
-      if (request !== revision || !modal.visible) return
+      if (request !== revision || !current()) return
       const next = normalize(value)
       if (complete.test(next)) pending = next
-      else error = '请粘贴 8 位短码，只能用 0–9 和 A–F'
+      else error = `请粘贴 8 位${options.codeName ?? '短码'}，只能用 0–9 和 A–F`
     } catch {
-      if (request === revision && modal.visible) error = '粘贴失败，请重试或手动输入'
+      if (request === revision && current()) error = '粘贴失败，请重试或手动输入'
     } finally {
       if (request === revision) reading = false
     }
   }
 
   function cancel(): void {
-    if (finished || !modal.visible) return
+    if (finished || !current()) return
     finished = true
     revision++
     modal.close()
@@ -90,7 +94,7 @@ export function showCodeEntry(modal: Modal, options: CodeEntryOptions): void {
     draw(view, left, top, width) {
       if (pending) return edit(pending)
       drawSlots(view, left, top, width, code)
-      const message = reading ? '正在读取剪贴板…' : error || '填满 8 位自动查询'
+      const message = reading ? '正在读取剪贴板…' : error || options.hint || '填满 8 位自动查询'
       const color = error ? '#ad3825' : '#27663e'
       view.text(message, left + width / 2, top + 55, 15, color, width - 4)
 
@@ -110,11 +114,12 @@ export function showCodeEntry(modal: Modal, options: CodeEntryOptions): void {
       view.button('退格', left + step, footer, step - 8, 44, () => edit(code.slice(0, -1)), '#ffbc99')
       if (retry) {
         view.button('粘贴', left + step * 2, footer, step - 8, 44, () => void paste(), '#ffedc4')
-        view.button('原码重试', left + width - 92, footer, 92, 44, () => edit(code), gold)
+        view.button(options.retryLabel ?? '原码重试', left + width - 92, footer, 92, 44, () => edit(code), gold)
       } else {
         view.button('一键粘贴', left + step * 2, footer, width - step * 2, 44, () => void paste(), gold)
       }
     },
   }
-  modal.showRows('输入挑战短码', [row])
+  modal.showRows(options.title ?? '输入挑战短码', [row])
+  const current = modal.currentPage()
 }
