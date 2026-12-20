@@ -9,6 +9,14 @@ import { official } from './ordinary.js'
 const challengeLifetime = 7 * 86400000
 const replayLifetime = 30 * 86400000
 
+type DuelCard = Extract<Challenge, { kind: 'blind' | 'arena' }>
+
+function duelCard(host: Host): DuelCard {
+  const { card } = host
+  requireThat(card.kind === 'blind' || card.kind === 'arena', 'FORBIDDEN', '求助分享仅用于挑战首领')
+  return card
+}
+
 function requireReplay(match: Match, now: number): void {
   requireThat(match.settledAt + replayLifetime > now, 'EXPIRED', '对战回放已超过保留期限')
 }
@@ -40,8 +48,9 @@ function representative(game: Game, battle: Battle) {
 
 export async function create(store: Store, request: TenRequest<'create'>): Promise<Challenge> {
   const { kind } = request
-  requireThat(kind === 'blind' || kind === 'arena', 'INVALID', '无效的挑战类型')
+  requireThat(kind === 'blind' || kind === 'arena' || kind === 'rescue', 'INVALID', '无效的挑战类型')
   const { game, battle } = await official(store, request.game)
+  requireThat(kind !== 'rescue' || battle.result !== '胜利', 'FORBIDDEN', '只有未通关的普通冒险可以求助')
   const key = store.personal(`${game.id}:${kind}`)
   const previous = await store.read('published', key)
   if (previous) return lookup(store, previous.id)
@@ -49,9 +58,9 @@ export async function create(store: Store, request: TenRequest<'create'>): Promi
   const code = randomBytes(4).toString('hex').toUpperCase()
   requireThat(!await store.read('code', code) && !await store.read('challenge', id), 'CONFLICT', '生成编号冲突，请重试')
   const base = { id, code, version, seed: game.seed, expiresAt: store.now + challengeLifetime }
-  const card: Challenge = kind === 'blind' ? { ...base, kind } : {
+  const card: Challenge = kind === 'arena' ? {
     ...base, kind, team: game.team, star: representative(game, battle), defenses: 0, revision: 1,
-  }
+  } : { ...base, kind }
   await store.write('challenge', id, { owner: store.owner, game, card }, card.expiresAt)
   await store.write('code', code, { id }, card.expiresAt)
   await store.write('published', key, { id }, card.expiresAt)
@@ -67,11 +76,11 @@ export async function start(store: Store, request: TenRequest<'start'>): Promise
     requireThat(binding.kind === 'duel' && [binding.host.card.id, binding.host.card.code].includes(token),
       'CONFLICT', '局号已绑定其他题目')
     requireThat(binding.host.card.expiresAt > store.now, 'EXPIRED', '挑战已过期')
-    return binding.host.card
+    return duelCard(binding.host)
   }
   const host = await findHost(store, request.key)
+  const card = duelCard(host)
   requireThat(host.owner !== store.owner, 'FORBIDDEN', '不能挑战自己的阵容')
-  const { card } = host
   if (card.kind === 'arena' && request.revision !== undefined) {
     requireThat(request.revision === card.revision, 'CONFLICT', '擂主已更换，请刷新阵容')
   }
@@ -79,7 +88,7 @@ export async function start(store: Store, request: TenRequest<'start'>): Promise
   return card
 }
 
-async function resolveArena(store: Store, snapshot: Challenge, game: Game, battle: Battle): Promise<Match['outcome']> {
+async function resolveArena(store: Store, snapshot: DuelCard, game: Game, battle: Battle): Promise<Match['outcome']> {
   if (snapshot.kind === 'blind') return 'blind'
   const active = await store.read('challenge', snapshot.id)
   if (!active || active.card.kind !== 'arena' || active.card.revision !== snapshot.revision) return 'stale'
@@ -119,7 +128,7 @@ export async function submitDuel(store: Store, input: Game): Promise<DuelResult>
   requireThat(binding?.kind !== 'retired', 'EXPIRED', '对局已过期')
   requireThat(binding?.kind === 'duel', 'FORBIDDEN', '该局未绑定好友挑战')
   const { host } = binding
-  const { card } = host
+  const card = duelCard(host)
   if (binding.game && binding.match) {
     requireReplay(binding.match, store.now)
     requireThat(extendsGame(game, binding.game), 'CONFLICT', '本局已提交其他选择')
