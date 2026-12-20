@@ -1,4 +1,4 @@
-import type { PartyEntry, VideoClaim, VideoKind, VideoTicket } from '../collection/protocol.js'
+import { freeRewards, type PartyEntry, type VideoClaim, type VideoKind, type VideoTicket } from '../collection/protocol.js'
 import { mode, type Game } from '../game/rules.js'
 import { call, enabled } from '../online/client.js'
 import { track } from '../ops/index.js'
@@ -16,6 +16,8 @@ export class Ads {
   private offer?: Offer
   private prepared?: VideoTicket
   private busy = false
+  private doubled?: string
+  private feedback?: { runId: string; title: string; message: string }
   private notice?: { title: string; message: string }
 
   constructor(
@@ -163,8 +165,50 @@ export class Ads {
     return { label, badge: won ? '狂欢' : '翻倍', run: () => void this.perform(() => this.prepare(game, kind)) }
   }
 
-  update(game: Game, won: boolean): RewardMenu | undefined {
-    if (!enabled || !configured || game.mode !== mode || game.phase !== 'result' || game.tutorial) return
+  private async claimDouble(runId: string): Promise<void> {
+    if (this.busy || this.doubled === runId) return
+    this.busy = true
+    try {
+      const reward = await call<'reward'>({ action: 'reward', kind: 'double', runId })
+      if (reward.runId !== runId || typeof reward.granted !== 'boolean' || !Number.isFinite(reward.materials)) {
+        throw new Error('未能确认本局材料，请重试。')
+      }
+      this.doubled = runId
+      this.refresh()
+      this.feedback = {
+        runId, title: reward.granted ? '双倍材料已到账' : '本局已领取双倍材料',
+        message: `动物村现有 ${reward.materials} 份材料。`,
+      }
+    } catch {
+      this.feedback = { runId, title: '暂未确认材料', message: '请联网后重试，同局不会重复发放。' }
+    } finally {
+      this.busy = false
+    }
+  }
+
+  private freeMenu(game: Game, won: boolean, ready: boolean): RewardMenu {
+    const runId = game.id
+    if (this.feedback?.runId === runId && !this.modal.visible) {
+      this.modal.show(this.feedback.title, [this.feedback.message])
+      this.feedback = undefined
+    }
+    const menu: RewardMenu = {}
+    if (won) {
+      menu.party = {
+        label: '免费狂欢', badge: '狂欢',
+        run: () => this.launch({ runId, team: game.team, extra: 5 }),
+      }
+    }
+    if (enabled && ready && !this.busy && this.doubled !== runId) {
+      menu.more = { label: '免费领双倍材料', badge: '翻倍', run: () => void this.claimDouble(runId) }
+    }
+    return menu
+  }
+
+  update(game: Game, won: boolean, ready: boolean): RewardMenu | undefined {
+    if (game.mode !== mode || game.phase !== 'result') return
+    if (freeRewards) return this.freeMenu(game, won, ready)
+    if (!ready || !enabled || !configured || game.tutorial) return
     if (!this.claims.restore() || this.busy) return
     if (this.prepared && this.modal.visible) return
     if (this.prepared) this.prompt(game, this.prepared)

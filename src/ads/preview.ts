@@ -1,12 +1,12 @@
 import { economy } from '../collection/catalog.js'
-import type { PartyEntry, VideoKind } from '../collection/protocol.js'
+import { freeRewards, type PartyEntry, type VideoKind } from '../collection/protocol.js'
 import type { Game } from '../game/rules.js'
 import type { Modal } from '../ui/modal.js'
 import { partyPreviewStatus, previewRun, victoryPreview } from './preview-run.js'
 
 declare const __WX_AD_PREVIEW__: boolean
 
-export const adPreview = typeof __WX_AD_PREVIEW__ !== 'undefined' && __WX_AD_PREVIEW__
+export const adPreview = !freeRewards && typeof __WX_AD_PREVIEW__ !== 'undefined' && __WX_AD_PREVIEW__
 
 const names: Record<VideoKind, string> = { party: '狂欢模式', double: '双倍材料' }
 const partyLabels = { available: '狂欢·测试', pending: '补领·测试', claimed: '狂欢已领取' }

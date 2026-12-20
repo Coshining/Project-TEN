@@ -15,6 +15,7 @@ export type VictoryEntry = {
 export type VictoryBoard = {
   date: string
   remaining: number
+  unlimited?: boolean
   testEnabled: boolean
   myCode: string
   attackTeam?: Member[]

@@ -2,14 +2,21 @@ import type { Challenge } from '../protocol.js'
 import { exportShareImage } from './share-image.js'
 
 type Launch = { query?: { challenge?: string; challengeId?: string }; scene?: number }
+type ClipboardResult = { data?: string; errMsg?: string; errno?: number }
+type ClipboardCallbacks = {
+  success: (result?: ClipboardResult) => void
+  fail: (result?: ClipboardResult) => void
+  complete: (result?: ClipboardResult) => void
+}
+type ClipboardTask = void | Promise<ClipboardResult | void>
 
 declare const wx: {
   getLaunchOptionsSync?(): Launch
   onShow?(handler: (launch: Launch) => void): void
   onHide?(handler: () => void): void
   shareAppMessage?(card: { title: string; query: string; imageUrl: string; fail: () => void }): void | Promise<void>
-  getClipboardData?(options: { success: (result: { data: string }) => void; fail: () => void }): void
-  setClipboardData?(options: { data: string; success: () => void; fail: () => void }): void
+  getClipboardData?(options: ClipboardCallbacks): ClipboardTask
+  setClipboardData?(options: ClipboardCallbacks & { data: string }): ClipboardTask
 }
 
 let hidden = false
@@ -39,20 +46,55 @@ export function invitations(open: (key: string) => void, current?: string): void
   if (launch) receive(launch)
 }
 
-export function pasteCode(): Promise<string> {
+function clipboardError(result?: ClipboardResult): Error {
+  const reason = result?.errMsg ?? ''
+  if (result?.errno === 112 || /not declared/i.test(reason)) return new Error('微信未开放剪贴板，请手动转录')
+  if (/privacy|denied|auth|cancel/i.test(reason)) return new Error('剪贴板未获授权，请手动转录')
+  if (/frequen|limit/i.test(reason)) return new Error('操作太快，请稍后再试')
+  return new Error('剪贴板不可用，请手动转录')
+}
+
+function clipboard(invoke: (callbacks: ClipboardCallbacks) => ClipboardTask): Promise<ClipboardResult | undefined> {
   return new Promise((resolve, reject) => {
-    const fail = () => reject(new Error('无法粘贴，请手动输入短码。'))
-    if (!wx.getClipboardData) return fail()
-    wx.getClipboardData({ success: result => resolve(result.data), fail })
+    const timeout = setTimeout(() => reject(new Error('微信未响应，请重试或手动转录')), 6000)
+    const fail = (result?: ClipboardResult) => {
+      clearTimeout(timeout)
+      reject(clipboardError(result))
+    }
+    const success = (result?: ClipboardResult) => {
+      clearTimeout(timeout)
+      resolve(result)
+    }
+    const complete = (result?: ClipboardResult) => {
+      if (/:ok\b/i.test(result?.errMsg ?? '')) success(result)
+      else fail(result)
+    }
+    try {
+      const task = invoke({ success, fail, complete })
+      if (task && typeof task.then === 'function') void task.then(value => success(value || undefined), fail)
+    } catch {
+      fail()
+    }
   })
 }
 
+export async function pasteCode(): Promise<string> {
+  if (typeof wx === 'undefined' || !wx.getClipboardData) throw clipboardError()
+  const result = await clipboard(callbacks => wx.getClipboardData!(callbacks))
+  if (typeof result?.data !== 'string') throw clipboardError()
+  return result.data
+}
+
+let copying: { code: string; task: Promise<void> } | undefined
+
 export function copyCode(code: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const fail = () => reject(new Error('无法复制，请手动转告好友。'))
-    if (!wx.setClipboardData) return fail()
-    wx.setClipboardData({ data: code, success: () => resolve(), fail })
-  })
+  if (typeof wx === 'undefined' || !wx.setClipboardData) return Promise.reject(clipboardError())
+  if (copying?.code === code) return copying.task
+  const task = clipboard(callbacks => wx.setClipboardData!({ data: code, ...callbacks })).then(() => undefined)
+  copying = { code, task }
+  const clear = () => { if (copying?.task === task) copying = undefined }
+  void task.then(clear, clear)
+  return task
 }
 
 const titles: Record<Challenge['kind'], string> = {

@@ -1,5 +1,4 @@
 import { Ads } from './ads/index.js'
-import { adPreview, partyPreview } from './ads/preview.js'
 import { drawMeadow } from './art/index.js'
 import { AudioBus } from './audio/index.js'
 import { wechat } from './audio/wechat.js'
@@ -49,7 +48,7 @@ const destinations = [{ label: '动物村', run: () => {
 if (cloudEnabled) destinations.push({ label: '联网菜单', run: () => online.menu() })
 
 function existingParty(): void {
-  modal.show('已有狂欢进度', ['不会替换已有队伍。退出已有狂欢后，才能用本局阵容开始新测试。'], [
+  modal.show('已有狂欢进度', ['可以继续当前狂欢，或先退出，再用本局阵容开始新的狂欢。'], [
     { label: '继续已有狂欢', run: () => {
       modal.close()
       navigation.actions.play()
@@ -70,30 +69,10 @@ function resultMenu(): EndMenu {
   }
   if (!ready) menu.hint = '基础材料尚未确认，可到动物村查看同步状态。'
   else if (village.snapshot) menu.hint = `动物村现有 ${village.snapshot.materials} 份材料。`
-  if (adPreview) {
-    if (won) {
-      menu.party = party.phase ? { label: '已有狂欢', run: existingParty }
-        : partyPreview(modal, game, navigation.startParty)
-    }
-    if (!game.tutorial && !party.phase) {
-      menu.reward = { label: '广告测试', badge: '测试', run: navigation.previewAds }
-    }
-  } else if (!game.tutorial && cloudEnabled && ready && !party.phase) {
-    const rewards = ads.update(game, won)
-    menu.party = rewards?.party
-    menu.reward = rewards?.more
-  }
+  const rewards = ads.update(game, won, ready)
+  menu.party = won && party.phase ? { label: '已有狂欢', run: existingParty } : rewards?.party
+  menu.reward = rewards?.more
   return menu
-}
-
-function drawBoxMenu(): void {
-  if (online.competitive) {
-    view.button('竞技菜单', 90, view.bottom - 50, 180, 44, () => online.menu())
-    return
-  }
-  if (!cloudEnabled) return village.button(view, 99, view.bottom - 50, 162)
-  view.button('更多', 110, view.bottom - 50, 140, 44,
-    () => modal.show('更多', ['开箱前也可以先逛逛动物村。'], destinations), '#fff3cd')
 }
 
 function assign(target: number): void {
@@ -145,7 +124,6 @@ function drawScene(timeMs: number): void {
   switch (session.phase) {
     case 'box':
       drawBoxScreen(view, sceneryTime, () => assign(0))
-      drawBoxMenu()
       break
     case 'draft':
       drawDraft(view, modal, session.game, assign, history)

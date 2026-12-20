@@ -1,5 +1,5 @@
 import { adPreview, showAdPreview } from '../ads/preview.js'
-import type { PartyEntry } from '../collection/protocol.js'
+import { freeRewards, type PartyEntry } from '../collection/protocol.js'
 import { enabled } from '../online/client.js'
 import type { Online } from '../online/index.js'
 import type { Party } from '../party/index.js'
@@ -77,7 +77,7 @@ export class Navigation {
   }
 
   private canPreview(): boolean {
-    if (!adPreview) return false
+    if (freeRewards || !adPreview) return false
     if (this.online.competitive || this.online.replaying) {
       this.modal.show('暂时无法试玩', ['请先退出竞技或回放，返回普通冒险后再试。'])
       return false
@@ -133,7 +133,7 @@ export class Navigation {
 
   private play(): void {
     if (this.party.phase && !this.online.competitive) {
-      this.destination = adPreview ? 'homeParty' : 'party'
+      this.destination = !freeRewards && adPreview ? 'homeParty' : 'party'
       return
     }
     this.continueSession()
@@ -148,7 +148,6 @@ export class Navigation {
 
   private continueSession(): void {
     this.enterGame()
-    if (this.session.phase === 'box') this.session.assign(0)
   }
 
   private alternate(): void {
@@ -183,22 +182,13 @@ export class Navigation {
   }
 
   private menu(): void {
-    if (enabled || this.online.competitive) {
-      if (!adPreview) return this.online.menu()
-      const competitive = this.online.competitive
-      const hint = competitive ? '竞技进度已保留。请先返回原局，再进行广告试玩。' : '联网菜单可查看云存档和对战选项。'
-      this.modal.show('更多', [hint], [
-        { label: competitive ? '竞技菜单' : '联网菜单', run: () => this.online.menu() },
-        ...(competitive ? [] : [{ label: '广告测试', run: this.previewAds }]),
-      ])
-      return
-    }
+    if (enabled || this.online.competitive) return this.online.menu()
     this.modal.show('普通冒险', [
       `本地进度：${this.session.game.count} / 10`,
       '当前使用本地存档，未启用云存档与联网对战。',
     ], [
       { label: '本局战绩', run: this.actions.history },
-      ...(adPreview ? [{ label: '广告测试', run: this.previewAds }] : []),
+      ...(!freeRewards && adPreview ? [{ label: '广告测试', run: this.previewAds }] : []),
     ])
   }
 }

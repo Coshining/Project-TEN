@@ -30,6 +30,7 @@ export type Match = {
   result: Battle['result'] | `守方 · 攻方${Battle['result']}`
   settledAt: number
   outcome: 'blind' | 'captured' | 'defended' | 'draw' | 'stale'
+  leaderboard?: boolean
 }
 export type DuelResult = Match & { result: Battle['result']; team: Member[]; opponent: Member[]; battle: Battle }
 export type CloudSave = { game: Game; revision: number; savedAt: number }

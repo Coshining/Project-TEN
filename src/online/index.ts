@@ -226,7 +226,7 @@ export class Online {
 
   private screen(leave: () => void): Finals {
     return new Finals(this.modal, this.audio, {
-      leave, session: this.session,
+      leave,
       rematch: key => {
         if (key) return this.lobby.lookup(key)
         const ticket = this.entry?.ticket

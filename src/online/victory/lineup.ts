@@ -7,6 +7,14 @@ import type { Modal, ModalRow } from '../../ui/modal.js'
 
 type Control = { label: string; run: () => void }
 
+const places = ['晨曦', '星河', '竹林', '山谷', '浮云', '落霞', '月湾', '霜原', '松风', '麦田', '晴岚', '花溪']
+const roles = ['骑士', '守卫', '猎手', '游侠', '领队', '勇士', '剑客', '使者', '向导', '先锋', '队长']
+
+export function playerTitle(code: string): string {
+  const number = Number.parseInt(code, 16) || 0
+  return places[number % places.length] + roles[Math.floor(number / places.length) % roles.length]
+}
+
 export function controls(primary: Control, secondary?: Control): ModalRow {
   return {
     height: 54,
@@ -76,12 +84,12 @@ export function lineup(team: Member[]): ModalRow {
 }
 
 export function confirmPublish(
-  modal: Modal, squad: { team: Member[]; source: string }, publish: () => void, back: () => void,
+  modal: Modal, code: string, squad: { team: Member[]; source: string }, publish: () => void, back: () => void,
 ): void {
-  modal.showRows('上榜守擂', [
-    caption(`匿名公开${squad.source}`),
-    caption('其他玩家可查看队伍并向你挑战'),
+  modal.showRows('补发通关队伍', [
+    caption(`${playerTitle(code)} · 擂友码 ${code}`),
+    caption(`公开${squad.source}，不公开微信身份`),
     lineup(squad.team),
-    controls({ label: '确认发布', run: publish }, { label: '暂不发布', run: back }),
+    controls({ label: '确认补发', run: publish }, { label: '返回榜单', run: back }),
   ])
 }

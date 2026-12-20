@@ -74,8 +74,8 @@ export function showCodeEntry(modal: Modal, options: CodeEntryOptions): void {
       const next = normalize(value)
       if (complete.test(next)) pending = next
       else error = `请粘贴 8 位${options.codeName ?? '短码'}，只能用 0–9 和 A–F`
-    } catch {
-      if (request === revision && current()) error = '粘贴失败，请重试或手动输入'
+    } catch (reason) {
+      if (request === revision && current()) error = reason instanceof Error ? reason.message : '粘贴失败，请手动输入'
     } finally {
       if (request === revision) reading = false
     }
