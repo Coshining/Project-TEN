@@ -40,8 +40,7 @@ export class Session {
   private feedback?: Feedback
   private pausedAt?: number
   private playback?: Playback
-  private trial = false
-  private lockedUntil = 0
+  private trialView?: View
   private failedSave = false
 
   constructor(private readonly audio: AudioBus, private readonly modal: Modal) {
@@ -53,7 +52,7 @@ export class Session {
 
   get phase(): Phase {
     if (this.feedback) return 'feedback'
-    if (this.trial) return 'trial'
+    if (this.trialView) return 'trial'
     return this.game.phase
   }
 
@@ -64,7 +63,7 @@ export class Session {
 
   suspend(): () => void {
     this.pause()
-    const { game, history, feedback, pausedAt, playback, trial } = this
+    const { game, history, feedback, pausedAt, playback, trialView } = this
     return () => {
       this.modal.close()
       this.game = game
@@ -72,15 +71,14 @@ export class Session {
       this.feedback = feedback
       this.pausedAt = pausedAt
       this.playback = playback
-      this.trial = trial
-      this.lockedUntil = 0
+      this.trialView = trialView
       this.persist()
     }
   }
 
   assign(target: number): void {
     if (this.phase !== 'box' && this.phase !== 'draft') return
-    if (this.modal.visible || Date.now() < this.lockedUntil) return
+    if (this.modal.visible) return
     const before = this.game
     const next = allocate(before, before.count, target)
     if (next === before) return
@@ -120,8 +118,9 @@ export class Session {
   }
 
   continueDraft(): void {
-    if (!this.trial) return
-    this.trial = false
+    if (!this.trialView) return
+    this.trialView.guardTransition()
+    this.trialView = undefined
     this.modal.close()
   }
 
@@ -142,7 +141,7 @@ export class Session {
     view.hit(0, 0, view.width, view.height, () => {
       if (this.feedback !== feedback || this.modal.visible) return
       this.feedback = undefined
-      this.lockedUntil = Date.now() + 220
+      view.guardTransition()
     })
   }
 
@@ -155,21 +154,20 @@ export class Session {
     if (!this.playback) {
       const report: Report = { stage, battle: simulate(game.team, stage, game.seed) }
       this.playback = new Playback(game, report.battle, this.audio, () => {
-        if (this.game === game && this.phase === 'battle') this.finish(report)
+        if (this.game === game && this.phase === 'battle') this.finish(report, view)
       })
     }
     this.playback.draw(view, timeMs, reducedMotion)
-    if (timeMs < this.lockedUntil) view.block()
   }
 
-  private finish(report: Report): void {
+  private finish(report: Report, view: View): void {
     const { battle } = report
     const next = settle(this.game, `${battle.result} · ${battle.fact}`)
     if (next === this.game) return
     this.playback = undefined
     this.game = next
     this.history.push(report)
-    this.trial = next.phase === 'draft'
+    this.trialView = next.phase === 'draft' ? view : undefined
     this.commit()
     if (this.game === next) this.audio.play(battle.result === '胜利' ? 'win' : 'lose')
   }
@@ -179,8 +177,7 @@ export class Session {
     this.feedback = undefined
     this.pausedAt = undefined
     this.playback = undefined
-    this.trial = false
-    this.lockedUntil = 0
+    this.trialView = undefined
     this.game = game
     this.history = reports(game)
   }

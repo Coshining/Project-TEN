@@ -43,6 +43,7 @@ export class Surface {
   private readonly offset: number
   private readonly density: number
   private readonly targets: Target[] = []
+  private blockedUntil = 0
 
   constructor() {
     const info = wx.getWindowInfo?.() ?? wx.getSystemInfoSync()
@@ -90,12 +91,17 @@ export class Surface {
     this.targets.length = 0
   }
 
+  guardTransition(): void {
+    this.block()
+    this.blockedUntil = Date.now() + 260
+  }
+
   hit(left: number, top: number, width: number, height: number, action: () => void): void {
     this.targets.push({ left, top, right: left + width, bottom: top + height, action })
   }
 
   private press(event: TouchStart): void {
-    if (event.touches.length !== 1) return
+    if (event.touches.length !== 1 || Date.now() < this.blockedUntil) return
     const point = event.touches[0]
     const horizontal = (point.clientX - this.offset) / this.scale
     const vertical = point.clientY / this.scale

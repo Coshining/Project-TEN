@@ -83,6 +83,9 @@ export class Playback {
     } else {
       view.button(`倍速 ${this.speed}×`, 20, top, 118, 48, () => this.cycle(), '#fff2c6')
     }
-    view.button('跳过战斗', 152, top, 188, 48, () => this.complete())
+    view.button('跳过战斗', 152, top, 188, 48, () => {
+      view.guardTransition()
+      this.complete()
+    })
   }
 }
