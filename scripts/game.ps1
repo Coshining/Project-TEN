@@ -74,7 +74,7 @@ function Build-Game {
         Invoke-Tool '.\node_modules\.bin\esbuild.cmd' @(
             'src/main.ts', '--bundle', '--format=iife', '--platform=neutral',
             "--define:__WX_AD_PREVIEW__=$preview",
-            '--target=es2020', '--outfile=dist/game.js', '--legal-comments=none', "--inject:$constants"
+            '--target=es2015', '--outfile=dist/game.js', '--legal-comments=none', "--inject:$constants"
         )
     } finally {
         if (Test-Path -LiteralPath $constants) { Remove-Item -LiteralPath $constants }
