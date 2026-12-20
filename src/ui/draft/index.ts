@@ -1,11 +1,13 @@
 import { drawCreature } from '../../art/index.js'
+import { enemyInfo } from '../../combat/index.js'
 import { rulesV1 } from '../../combat/rules.js'
 import { innateNames } from '../../game/growth.js'
-import type { Species } from '../../game/model.js'
+import type { Member, Species } from '../../game/model.js'
 import type { Game } from '../../game/rules.js'
 import type { View } from '../kit.js'
 import type { Modal } from '../modal.js'
-import { drawProgress } from './progress.js'
+import { showEnemyProfile } from './profile.js'
+import { drawProgress, type Progress } from './progress.js'
 import { drawRoster } from './roster.js'
 
 export { drawBoxScreen } from './box.js'
@@ -24,10 +26,16 @@ const descriptions: Record<Species, string> = {
   水牛: `开场自带${guard.shield}盾`,
 }
 
-function newcomer(view: View, game: Game, top: number, join: () => void): void {
+type Draft = Progress & {
+  team: Member[]
+  current: Species
+  next?: Species
+  assign: (target: number) => void
+}
+
+function newcomer(view: View, draft: Draft, top: number): void {
   const { width, bottom } = view
-  const current = game.deck[game.count]
-  const next = game.deck[game.count + 1]
+  const { team, current, next, assign } = draft
   const stats = animals[current]
   const height = bottom - top - 64
   const middle = top + height / 2
@@ -44,18 +52,42 @@ function newcomer(view: View, game: Game, top: number, join: () => void): void {
     view.text(`下一只 ${next}`, right, top + 13, 13, '#704631')
     drawCreature(view.ctx, next, right, middle + 11, Math.min(52, height - 24))
   }
-  view.button('＋ 加入队伍', 19, bottom - 63, width - 38, 48, join, undefined, { scope: game.team, id: 0 })
+  view.button('＋ 加入队伍', 19, bottom - 63, width - 38, 48, () => assign(0), undefined, { scope: team, id: 0 })
+}
+
+export function drawDraftView(view: View, modal: Modal, draft: Draft): void {
+  const start = view.top + 50
+  const available = view.bottom - start
+  const header = 98
+  const footer = Math.max(124, Math.min(158, available - header - 272))
+  const top = start + header
+  const bottom = view.bottom - footer
+  drawProgress(view, draft, start, header)
+  drawRoster(view, modal, { team: draft.team, material: draft.current, assign: draft.assign, top, bottom })
+  newcomer(view, draft, bottom)
 }
 
 export function drawDraft(
   view: View, modal: Modal, game: Game, assign: (target: number) => void, history: (kind: 'log' | 'rank') => void,
 ): void {
-  const available = view.bottom - view.top - 50
-  const header = 98
-  const footer = Math.max(124, Math.min(158, available - header - 272))
-  const top = view.top + 50 + header
-  const bottom = view.bottom - footer
-  drawProgress(view, modal, game, history, header)
-  drawRoster(view, modal, { team: game.team, material: game.deck[game.count], assign, top, bottom })
-  newcomer(view, game, bottom, () => assign(0))
+  const { count, deck, team } = game
+  const stage = count < 3 ? 3 : count < 6 ? 6 : 10
+  const enemy = enemyInfo(stage, game.seed)
+  const hasHistory = game.events.some(event => event.action === '试炼')
+  drawDraftView(view, modal, {
+    team, current: deck[count], next: deck[count + 1], assign,
+    count, total: deck.length, encounterAt: stage, enemyName: enemy.name,
+    inspect: () => showEnemyProfile(modal, enemy),
+    explain: () => modal.show('招募进度', [
+      `已分配 ${count} 只，队伍有 ${team.length} 名队员。`,
+      '第 3、6 只后试炼，第 10 只后决战。',
+      '两次试炼结束后，队伍都会回满血。',
+      '点怪名看情报，点等级看融合对比。',
+      '点队员融合，点加入组队。',
+    ]),
+    tools: hasHistory ? middle => {
+      view.button('日志', view.width - 149, middle - 16, 57, 32, () => history('log'), '#ffedb9')
+      view.button('伤害榜', view.width - 84, middle - 16, 68, 32, () => history('rank'), '#ffedb9')
+    } : undefined,
+  })
 }
