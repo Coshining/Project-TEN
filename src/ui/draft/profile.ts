@@ -164,12 +164,8 @@ function skillRows(title: string, items: SkillInfo[], color: string): ModalRow[]
 }
 
 export function showEnemyProfile(modal: Modal, enemy: EnemyInfo, notes: string[] = []): void {
-  const rows = [
-    enemyHero(enemy),
-    enemyAttributes(enemy),
-    enemyAbility(enemy),
-  ]
-  if (notes.length) rows.push(enemyNotes(notes))
+  const rows = [enemyHero(enemy), enemyAttributes(enemy), enemyAbility(enemy)]
+  for (const note of notes) rows.push(enemyNote(note))
   modal.showRows(`${enemy.name} · 情报`, rows)
 }
 
@@ -226,29 +222,37 @@ function enemyAttributes(enemy: EnemyInfo): ModalRow {
   }
 }
 
+function enemyLines(text: string): string[] {
+  return text.match(/.{1,17}(?:[，。！？、]|$)|.{1,18}/gu) ?? []
+}
+
 function enemyAbility(enemy: EnemyInfo): ModalRow {
+  const lines = enemyLines(enemy.ability)
+  const height = 130 + lines.length * 22
   return {
-    height: 128,
+    height: height + 10,
     draw(view, left, top, width) {
       const { ctx } = view
-      view.panel(left, top, width, 118, '#fff1d0', 16)
+      const center = left + width / 2
+      view.panel(left, top, width, height, '#fff1d0', 16)
       ctx.fillStyle = '#8a501b'
       ctx.fillRect(left + 14, top + 15, 5, 20)
       view.text('攻击与技能', left + 73, top + 25, 16, '#8a501b')
-      view.panel(left + 14, top + 48, 82, 30, '#e96c3e', 9)
-      view.text('攻击方式', left + 55, top + 63, 14, '#fff8df')
-      view.text(enemy.ability, left + 112, top + 63, 15, '#674b38', width - 126)
-      view.text('击败提示', left + 55, top + 97, 13, '#a4391d')
-      view.text('在战斗时限内击倒首领即可通过试炼', left + 207, top + 97, 13, '#755c49', width - 144)
+      view.panel(center - 41, top + 44, 82, 28, '#e96c3e', 9)
+      view.text('攻击方式', center, top + 58, 14, '#fff8df')
+      lines.forEach((line, index) => view.text(line, center, top + 90 + index * 22, 15, '#674b38', width - 24))
+      view.text('击败提示', center, top + height - 43, 14, '#a4391d')
+      view.text('在战斗时限内击倒首领即可通过试炼', center, top + height - 20, 14, '#755c49', width - 24)
     },
   }
 }
 
-function enemyNotes(notes: string[]): ModalRow {
+function enemyNote(note: string): ModalRow {
+  const lines = enemyLines(note)
   return {
-    height: notes.length * 32 + 20,
+    height: lines.length * 22 + 10,
     draw(view, left, top, width) {
-      notes.forEach((note, index) => view.text(note, left + width / 2, top + 16 + index * 32, 15, '#674b38', width - 20))
+      lines.forEach((line, index) => view.text(line, left + width / 2, top + 12 + index * 22, 15, '#674b38', width - 24))
     },
   }
 }
