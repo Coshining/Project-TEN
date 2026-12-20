@@ -2,7 +2,7 @@ import { economy } from '../collection/catalog.js'
 import type { PartyEntry, VideoKind } from '../collection/protocol.js'
 import type { Game } from '../game/rules.js'
 import type { Modal } from '../ui/modal.js'
-import { partyPreviewStatus, previewRun, resultPreview } from './preview-run.js'
+import { partyPreviewStatus, previewRun, victoryPreview } from './preview-run.js'
 
 declare const __WX_AD_PREVIEW__: boolean
 
@@ -14,7 +14,7 @@ const partyLabels = { available: '狂欢·测试', pending: '补领·测试', cl
 export function partyPreview(modal: Modal, game: Game, launch: (entry: PartyEntry) => void) {
   if (!adPreview || game.phase !== 'result') return
   return { label: partyLabels[partyPreviewStatus(game)], run: () => {
-    const run = resultPreview(game, true)
+    const run = victoryPreview(game)
     if (!run) {
       modal.show('无法开始狂欢', ['未能重演本局胜利阵容，未发放测试奖励。'])
       return
@@ -46,8 +46,7 @@ export function showAdPreview(modal: Modal, game: Game, launch: (entry: PartyEnt
     return
   }
 
-  const source = run.source === 'sample' ? 'T01 同题示例通关队伍（非教学）。'
-    : run.source === 'won' ? '使用本局通关队伍。' : '本局未通关，仅测试双倍材料。'
+  const source = run.sample ? '使用 T01 示例通关队伍，非本局阵容。' : '使用本局通关队伍。'
   const balance = () => `模拟材料：${run.initialMaterials} → ${run.materials}`
   const back = { label: '返回测试', run: () => menu() }
   const reset = { label: '重置测试', run: () => {
@@ -61,9 +60,9 @@ export function showAdPreview(modal: Modal, game: Game, launch: (entry: PartyEnt
       notice ?? '只模拟视频，不播放广告，不改存档。',
       source,
       balance(),
-      `狂欢：${run.source === 'lost' ? '未解锁' : status[run.status('party')]}　双倍：${status[run.status('double')]}`,
+      `狂欢：${status[run.status('party')]}　双倍：${status[run.status('double')]}`,
     ], [
-      ...(run.source === 'lost' ? [] : [{ label: names.party, run: () => choose('party') }]),
+      { label: run.sample ? '示例狂欢' : names.party, run: () => choose('party') },
       { label: names.double, run: () => choose('double') },
       reset,
     ])
