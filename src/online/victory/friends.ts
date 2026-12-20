@@ -8,7 +8,7 @@ type Submit = (code: string, back: () => void) => void
 export function friendCodes(modal: Modal, own: string, submit: Submit, back: () => void): void {
   function menu(message = ''): void {
     modal.showRows('我的专属擂友码', [
-      caption('仅在游戏内添加，不读取微信好友列表'),
+      caption('游戏内擂友榜，不读取微信好友列表'),
       {
         height: 66,
         draw(view, left, top, width) {

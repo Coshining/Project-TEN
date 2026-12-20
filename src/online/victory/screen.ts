@@ -33,7 +33,11 @@ async function request<Value>(modal: Modal, task: Request<Value>): Promise<void>
   }
 }
 
-export function showVictoryBoard(modal: Modal, game: Game, save: (game: Game) => Promise<void>): void {
+type Options = { invitations?: () => void; adventure?: () => void }
+
+export function showVictoryBoard(
+  modal: Modal, game: Game, save: (game: Game) => Promise<void>, options: Options = {},
+): void {
   if (!enabled) return modal.show('挑战榜', ['云服务未启用，暂时无法查看挑战榜。'])
   if (game.phase !== 'result' || !game.team.length) {
     return modal.show('挑战榜', ['请先通关普通冒险。'])
@@ -44,7 +48,8 @@ export function showVictoryBoard(modal: Modal, game: Game, save: (game: Game) =>
   const prepare = () => save(game)
 
   function show(): void {
-    modal.showRows(tab === 'world' ? '挑战榜 · 世界榜' : '挑战榜 · 好友榜', boardRows(board, tab, page, {
+    modal.showRows(tab === 'world' ? '对战大厅 · 世界榜' : '对战大厅 · 擂友榜', boardRows(board, tab, page, {
+      invitations: options.invitations,
       switchTab: next => {
         tab = next
         page = 0
@@ -96,14 +101,14 @@ export function showVictoryBoard(modal: Modal, game: Game, save: (game: Game) =>
         page = 0
         const entry = board.friends.find(friend => friend.code === code)
         if (entry) inspect(entry)
-        else modal.show('已添加游戏内擂友', ['对方暂未守擂，发布队伍后会出现在好友榜。'], [
-          { label: '查看好友榜', run: show },
+        else modal.show('已添加游戏内擂友', ['对方暂未守擂，发布队伍后会出现在擂友榜。'], [
+          { label: '查看擂友榜', run: show },
         ])
       },
       back,
     })
     modal.show('添加游戏内擂友？', [
-      `对方擂友码：${code}`, '仅添加到游戏内好友榜，不会添加微信好友。',
+      `对方擂友码：${code}`, '仅添加到游戏内擂友榜，不会添加微信好友。',
     ], [cancel, { label: '确认添加', run: add }])
   }
 
@@ -133,7 +138,7 @@ export function showVictoryBoard(modal: Modal, game: Game, save: (game: Game) =>
     const back = { label: '返回', run: () => inspect(entry) }
     if (!canPreviewBonus(board)) {
       modal.show('今日次数已用完', [
-        '世界榜与好友榜每天共用 1 次免费挑战。', '额外挑战暂未开放，明天再来吧。',
+        '世界榜与擂友榜每天共用 1 次免费挑战。', '额外挑战暂未开放，明天再来吧。',
       ], [back, { label: '刷新榜单', run: refresh }])
       return
     }

@@ -6,6 +6,7 @@ import type { VictoryBoard, VictoryEntry, VictoryResult } from './protocol.js'
 
 export type Tab = 'world' | 'friends'
 type BoardActions = {
+  invitations?: () => void
   switchTab: (tab: Tab) => void
   turn: (page: number) => void
   inspect: (entry: VictoryEntry) => void
@@ -52,18 +53,18 @@ export function boardRows(board: VictoryBoard, tab: Tab, index: number, actions:
   const pages = Math.max(1, Math.ceil(entries.length / 3))
   const page = Math.min(index, pages - 1)
   const start = page * 3
-  const worldTab = { label: '世界榜', run: () => actions.switchTab('world') }
-  const friendsTab = { label: '好友榜 · 擂友', run: () => actions.switchTab('friends') }
+  const { invitations } = actions
   const rows: ModalRow[] = [
     {
       height: 52,
       draw(view, left, top, width) {
-        const span = (width - 10) / 2
-        view.button(worldTab.label, left, top + 4, span, 44, worldTab.run, friends ? '#ffedca' : '#ffcf42')
-        view.button(friendsTab.label, left + span + 10, top + 4, span, 44, friendsTab.run, friends ? '#ffcf42' : '#ffedca')
+        const span = (width - (invitations ? 112 : 8)) / 2
+        view.button('世界榜', left, top + 4, span, 44, () => actions.switchTab('world'), friends ? '#ffedca' : '#ffcf42')
+        view.button('擂友榜', left + span + 8, top + 4, span, 44, () => actions.switchTab('friends'), friends ? '#ffcf42' : '#ffedca')
+        if (invitations) view.button('好友约战', left + width - 96, top + 4, 96, 44, invitations, '#aee8bd')
       },
     },
-    caption('擂友在游戏内添加，非微信好友列表'),
+    caption('擂友在游戏内添加，不是微信好友榜'),
     caption(`两榜每日共用 1 次免费 · 剩余 ${board.remaining} 次`, '#216240'),
   ]
   entries.slice(start, start + 3).forEach((entry, offset) => {
