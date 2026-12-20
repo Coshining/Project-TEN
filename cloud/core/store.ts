@@ -37,6 +37,7 @@ type DocumentRef = {
 type Reference = { collection(name: string): { doc(id: string): DocumentRef } }
 type DailyRun = { _id: string; value: Extract<Binding, { kind: 'daily' }> }
 type DailyFilter = {
+  _id?: unknown
   'value.kind': 'daily'
   'value.config.date': string
   'value.config.version': string
@@ -51,9 +52,11 @@ type ScoreQuery<Row> = {
 }
 type Database = {
   runTransaction<Result>(callback: (transaction: Reference) => Promise<Result>): Promise<Result>
-  command: { lt(order: number): unknown; gt(value: number): unknown; in(values: string[]): unknown }
+  command: { lt(order: number): unknown; gt(value: number | string): unknown; in(values: string[]): unknown }
   collection(name: string): {
-    where(filter: DailyFilter): { limit(count: number): { get(): Promise<{ data: DailyRun[] }> } }
+    where(filter: DailyFilter): {
+      orderBy(field: '_id', direction: 'asc'): { limit(count: number): { get(): Promise<{ data: DailyRun[] }> } }
+    }
     where(filter: { 'value.board': string; purgeAt: unknown; _id?: unknown }): ScoreQuery<Defense>
     where(filter: { 'value.board': string; 'value.order'?: unknown }): ScoreQuery<Ranking>
     where(filter: { purgeAt: unknown }): { limit(count: number): { get(): Promise<{ data: { _id: string }[] }> } }
@@ -157,11 +160,22 @@ export async function limitUsage(store: Store): Promise<void> {
   await store.write('quota', store.owner, { minute, count, day, total })
 }
 
+const runCursors = new Map<string, string>()
+const runBatch = 64
+
 export async function dailyRuns(config: DailyConfig): Promise<DailyRun[]> {
+  const key = `${config.version}:${config.date}:${config.seed}`
+  const cursor = runCursors.get(key)
   const { data } = await database.collection('ten').where({
     'value.kind': 'daily', 'value.config.date': config.date, 'value.config.version': config.version,
     'value.config.seed': config.seed, 'value.game.phase': 'result',
-  }).limit(64).get()
+    ...(cursor ? { _id: database.command.gt(cursor) } : {}),
+  }).orderBy('_id', 'asc').limit(runBatch).get()
+  runCursors.delete(key)
+  if (data.length === runBatch) {
+    if (runCursors.size >= 8) runCursors.delete(runCursors.keys().next().value ?? key)
+    runCursors.set(key, data[data.length - 1]._id)
+  }
   return data
 }
 

@@ -7,6 +7,7 @@ import type { Binding, Ranking } from '../cloud/core/store.ts'
 import type { DailyConfig } from '../src/online/protocol.ts'
 type Row = { value: Binding | Ranking | DailyConfig }
 type Filter = {
+  _id?: string
   'value.board'?: string
   'value.kind'?: string
   'value.config.date'?: string
@@ -17,6 +18,7 @@ export let writes = 0
 export let scans = 0
 export const hook: { afterScan?: () => void } = {}
 const database = {
+  command: { gt: (cursor: string) => cursor },
   runTransaction: async <Result>(run: (db: typeof database) => Promise<Result>): Promise<Result> => run(database),
   collection: () => ({
     where: (filter: Filter) => ({
@@ -32,8 +34,9 @@ const database = {
         assert.equal(filter['value.kind'], 'daily')
         assert.equal(filter['value.config.date'], '2026-12-20')
         assert(filter['value.config.version'])
-        const runs = rows.filter(({ value }) => 'kind' in value && value.kind === 'daily' &&
+        const runs = rows.filter(({ _id, value }) => _id > (filter._id ?? '') && 'kind' in value && value.kind === 'daily' &&
           value.config.date === filter['value.config.date'] && value.config.version === filter['value.config.version'])
+          .sort((left, right) => left._id.localeCompare(right._id))
         hook.afterScan?.()
         return { data: structuredClone(runs.slice(0, limit)) }
       }}),
@@ -141,6 +144,14 @@ await store.write('run', `other:${game.id}`, original)
 assert.equal((await open()).best?.team, undefined)
 assert.deepEqual(await store.read('score', bestKey), legacy)
 console.log('PASS mismatched raw HP, wrong owner and slower runs rejected')
+for (let index = 0; index < 64; index++) docs.set(index.toString().padStart(32, '0'), { value: original })
+await store.write('run', store.personal(game.id), original)
+const previous = scans
+assert.equal((await open()).best?.team, undefined)
+assert.equal(scans, previous + 1)
+assert.deepEqual((await open()).best?.team, team)
+assert.equal(scans, previous + 2)
+console.log('PASS one bounded page per opening, later run recovered')
 '@
 
 Push-Location -LiteralPath $root
