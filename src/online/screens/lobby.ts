@@ -9,7 +9,7 @@ import type { Challenge, ChallengeKind, DailyConfig, DuelResult, Match } from '.
 import { showFriends, showOffer } from '../share/cards.js'
 import { cardLines } from './labels.js'
 import { showCodeEntry } from './code-entry.js'
-import { showRecords } from './history.js'
+import { fetchReport, showRecords, showReport } from './history.js'
 import { showInvitation } from './invitation.js'
 import { showDaily } from './standings.js'
 
@@ -53,12 +53,12 @@ export class Lobby {
 
   private request<Value>(
     work: () => Promise<Value>, accept: (value: Value) => void, onError?: (message: string) => void,
-    notice = '正在连接云端，关闭可取消等待。',
+    notice = '正在连接云端，关闭可取消等待。', actions: Actions = [],
   ): void {
     const token = ++this.generation
     const runId = this.session.game.id
     this.waiting = true
-    this.modal.show('正在连接', [notice])
+    this.modal.show('正在连接', [notice], actions)
     const active = this.modal.currentPage()
     const current = () => token === this.generation && runId === this.session.game.id && active()
     void work().then(value => {
@@ -71,7 +71,7 @@ export class Lobby {
       const message = error instanceof Error ? error.message : '请检查网络后重试。'
       if (onError) return onError(message)
       this.modal.show('暂时无法完成', [message], [
-        { label: '重试', run: () => this.request(work, accept, onError, notice) },
+        { label: '重试', run: () => this.request(work, accept, onError, notice, actions) },
       ])
     })
   }
@@ -143,8 +143,22 @@ export class Lobby {
 
   records(): void {
     this.request(() => call<'history'>({ action: 'history' }), rows => {
-      showRecords(this.modal, rows, (match, back) => this.replay(match, back))
+      showRecords(this.modal, rows, (match, back) => this.report(match, back))
     })
+  }
+
+  private report(match: Match, back: () => void): void {
+    const returnToList = { label: '返回记录', run: () => {
+      this.cancel()
+      back()
+    } }
+    this.request(() => fetchReport(match), result => {
+      showReport(this.modal, result, back, this.navigation.replay)
+    }, message => {
+      this.modal.show('暂时无法查看战报', [message], [
+        { label: '重试', run: () => this.report(match, back) }, returnToList,
+      ])
+    }, '正在读取云端战报…', [returnToList])
   }
 
   private cloud(game: Game): void {
@@ -242,19 +256,5 @@ export class Lobby {
         (card.kind === 'arena' && card.revision !== revision)) throw new Error('挑战已更新，请重新进入。')
       return card
     }, bound => this.navigation.start(runId, bound))
-  }
-
-  private replay(match: Match, back: () => void): void {
-    const { runId } = match
-    this.request(async () => {
-      const result = await call<'replay'>({ action: 'replay', runId })
-      if (result.runId !== runId) throw new Error('回放不属于所选对局。')
-      return result
-    }, result => this.navigation.replay(result, back), message => {
-      this.modal.show('暂时无法回放', [message], [
-        { label: '重试', run: () => this.replay(match, back) },
-        { label: '返回记录', run: back },
-      ])
-    })
   }
 }

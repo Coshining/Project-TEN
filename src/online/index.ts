@@ -7,10 +7,9 @@ import type { Modal } from '../ui/modal.js'
 import { call, enabled } from './client.js'
 import { preserve, readEntry, type Entry, type Ticket } from './platform/backup.js'
 import { CloudProgress } from './platform/sync.js'
-import { invitations, onBackground } from './platform/wechat.js'
-import { requestWechatName } from './platform/wechat.js'
+import { invitations, onBackground, requestWechatName } from './platform/wechat.js'
 import { DuelPlayback } from './playback.js'
-import type { DuelResult } from './protocol.js'
+import type { DuelResult, VictoryResult } from './protocol.js'
 import { Finals } from './screens/finals.js'
 import { blindTitle } from './screens/labels.js'
 import { Lobby } from './screens/lobby.js'
@@ -22,8 +21,7 @@ export class Online {
   private readonly lobby: Lobby
   private entry?: Entry
   private finals?: Finals
-  private replay?: Finals
-  private attack?: DuelPlayback
+  private playback?: DuelPlayback
   private fresh = false
   private currentId: string
   private resumeOriginal?: () => void
@@ -45,7 +43,7 @@ export class Online {
       restore: game => this.restore(game),
       resume: () => {
         this.modal.close()
-        this.replay = undefined
+        this.playback = undefined
         this.onEnter?.()
       },
       restart: () => this.restart(),
@@ -98,7 +96,7 @@ export class Online {
   }
 
   get replaying(): boolean {
-    return Boolean(this.replay || this.attack)
+    return Boolean(this.playback)
   }
 
   get challenge(): string | undefined {
@@ -112,15 +110,13 @@ export class Online {
 
   pause(): void {
     this.lobby.cancel()
-    this.attack = undefined
-    this.replay = undefined
+    this.playback = undefined
     this.finals?.pause()
   }
 
   public pausePlayback(): void {
-    this.attack?.pause()
+    this.playback?.pause()
     this.finals?.pause()
-    this.replay?.pause()
   }
 
   checkClosed(): void {
@@ -140,10 +136,7 @@ export class Online {
     this.lobby.cancel()
     const options = adventure ? { invitations: () => this.lobby.friends(this.original), adventure } : undefined
     showVictoryBoard(this.modal, this.original, this.save, options, (result, done) => {
-      this.modal.close()
-      this.finals?.pause()
-      this.attack = new DuelPlayback(result, () => {
-        this.attack = undefined
+      this.watch(result, () => {
         const { result: verdict } = result.battle
         if (verdict !== '平局') this.audio.play(verdict === '胜利' ? 'win' : 'lose')
         done()
@@ -208,14 +201,14 @@ export class Online {
   }
 
   draw(view: View, timeMs: number, reducedMotion: boolean): boolean {
-    if (this.attack) {
-      this.attack.draw(view, timeMs, reducedMotion, this.modal.visible)
-      return true
-    }
     const { game } = this.session
     if (game.id !== this.currentId) {
       this.reset()
       this.currentId = game.id
+    }
+    if (this.playback) {
+      this.playback.draw(view, timeMs, reducedMotion, this.modal.visible)
+      return true
     }
     if (this.uncertain) {
       view.block()
@@ -223,26 +216,25 @@ export class Online {
       return true
     }
     const ticket = this.entry?.ticket
-    if (!this.replay && ticket?.kind === 'rescue' && this.session.phase === 'result') {
+    if (ticket?.kind === 'rescue' && this.session.phase === 'result') {
       drawRescue(view, this.session, this.modal, reducedMotion ? 0 : timeMs, {
         retry: () => this.lobby.startRescue(ticket),
         leave: () => this.leave(),
       })
       return true
     }
-    if (!this.replay && ticket && ticket.kind !== 'rescue' && !this.finals && this.lobby.readyForFinals(ticket)) {
-      this.finals = this.screen(() => this.leave())
+    if (ticket && ticket.kind !== 'rescue' && !this.finals && this.lobby.readyForFinals(ticket)) {
+      this.finals = this.screen()
       this.finals.confirm(game, ticket, this.fresh)
     }
-    const screen = this.replay ?? this.finals
-    if (!screen) return false
-    screen.draw(view, timeMs, reducedMotion)
+    if (!this.finals) return false
+    this.finals.draw(view, timeMs, reducedMotion)
     return true
   }
 
-  private screen(leave: () => void): Finals {
+  private screen(): Finals {
     return new Finals(this.modal, this.audio, {
-      leave,
+      leave: () => this.leave(),
       rematch: key => {
         if (key) return this.lobby.lookup(key)
         const ticket = this.entry?.ticket
@@ -252,21 +244,19 @@ export class Online {
     })
   }
 
-  private watch(result: DuelResult, back: () => void): void {
+  private watch(result: DuelResult | VictoryResult, done: () => void, skipLabel?: string): void {
     this.modal.close()
     this.finals?.pause()
-    this.replay = this.screen(() => {
-      this.replay = undefined
-      back()
-    })
-    this.replay.replay(result)
+    this.playback = new DuelPlayback(result, () => {
+      this.playback = undefined
+      done()
+    }, skipLabel)
   }
 
   private reset(entry?: Entry): void {
     this.lobby.cancel()
-    this.attack = undefined
+    this.playback = undefined
     this.finals = undefined
-    this.replay = undefined
     this.fresh = false
     this.uncertain = false
     this.entry = entry
