@@ -37,7 +37,6 @@ export class Navigation {
       hall: () => online.victoryBoard(() => this.hallAdventure()),
       history: verified(() => enabled ? online.history() : this.localHistory()),
       village: verified(() => village.open()),
-      book: verified(() => village.open(true)),
       help: () => instructions(modal),
       menu: verified(() => this.menu()),
     }

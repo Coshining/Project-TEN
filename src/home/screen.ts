@@ -3,7 +3,7 @@ import type { Collection } from '../collection/protocol.js'
 import { species } from '../game/model.js'
 import { glint } from '../ui/draft/box.js'
 import type { View } from '../ui/kit.js'
-import { book, calendar, cottage, help, menu, swords, trophy } from './icons.js'
+import { calendar, cottage, help, menu, swords, trophy } from './icons.js'
 import { showcase } from './showcase.js'
 
 export type HomeState = {
@@ -23,7 +23,6 @@ export type HomeActions = {
   hall: Action
   history: Action
   village: Action
-  book: Action
   help: Action
   menu: Action
 }
@@ -114,7 +113,6 @@ function shortcuts(view: View, pen: Brush, top: number, height: number, actions:
     view.text(label, horizontal, middle + height / 2 - 17, 15, ink)
     view.hit(horizontal - 32, top, 64, height, run)
   }
-  item(0, book, '图鉴', actions.book)
   item(1, cottage, '动物村', actions.village)
   item(2, trophy, '战绩', actions.history)
   item(3, help, '玩法', actions.help)
