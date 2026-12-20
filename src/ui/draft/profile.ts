@@ -164,28 +164,82 @@ function skillRows(title: string, items: SkillInfo[], color: string): ModalRow[]
 }
 
 export function showEnemyProfile(modal: Modal, enemy: EnemyInfo): void {
-  const stats = [
-    ['生命', `${enemy.hp}`], ['攻击', `${enemy.attack}`],
-    ['攻击间隔', `${enemy.interval} 秒`], ['战斗时限', `${enemy.limit} 秒`],
-  ]
   modal.showRows(`${enemy.name} · 情报`, [
-    {
-      height: 148,
-      draw(view, left, top, width) {
-        view.panel(left + 2, top + 3, 124, 138, '#ffedbf', 16)
-        drawBoss(view.ctx, enemy.name, left + 64, top + 60, 100)
-        view.text(stageName(enemy.stage), left + 64, top + 123, 16, '#844710')
-        stats.forEach(([label, value], index) => {
-          const middle = top + 21 + index * 34
-          view.ctx.fillStyle = index % 2 ? '#fff0d0' : '#fffaf0'
-          view.ctx.fillRect(left + 136, middle - 16, width - 136, 32)
-          view.text(label, left + 177, middle, 15)
-          view.text(value, left + 257, middle, 17, '#973a1b')
-        })
-      },
-    },
-    ...skillRows('怪物技能', [{ name: '攻击方式', detail: enemy.ability }], '#8a501b'),
+    enemyHero(enemy),
+    enemyAttributes(enemy),
+    enemyAbility(enemy),
   ])
+}
+
+function enemyHero(enemy: EnemyInfo): ModalRow {
+  return {
+    height: 176,
+    draw(view, left, top, width) {
+      const { ctx } = view
+      view.panel(left, top, width, 166, '#ffe7ae', 18)
+      ctx.save()
+      ctx.fillStyle = '#f5b64c'
+      ctx.globalAlpha = 0.26
+      ctx.beginPath()
+      ctx.arc(left + 74, top + 78, 60, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+      drawBoss(ctx, enemy.name, left + 74, top + 80, 112)
+      view.panel(left + 142, top + 18, width - 158, 30, '#fff5d3', 10)
+      view.text(stageName(enemy.stage), left + 142 + (width - 158) / 2, top + 33, 14, '#8a501b', width - 174)
+      view.text(enemy.name, left + 142 + (width - 158) / 2, top + 78, 21, '#973a1b', width - 170)
+      view.text('试炼首领', left + 142 + (width - 158) / 2, top + 108, 14, '#755c49', width - 174)
+      view.panel(left + 153, top + 128, width - 180, 26, '#e96c3e', 9)
+      view.text(`限时 ${enemy.limit} 秒`, left + 153 + (width - 180) / 2, top + 141, 14, '#fff8df', width - 192)
+    },
+  }
+}
+
+function enemyAttributes(enemy: EnemyInfo): ModalRow {
+  const cells: [string, string][] = [
+    ['生命', `${enemy.hp}`],
+    ['攻击', `${enemy.attack}`],
+    ['攻击间隔', `${enemy.interval} 秒`],
+    ['战斗时限', `${enemy.limit} 秒`],
+  ]
+  return {
+    height: 150,
+    draw(view, left, top, width) {
+      const { ctx } = view
+      view.panel(left, top, width, 140, '#fff7df', 16)
+      view.text('首领属性', left + 54, top + 20, 16, '#8a501b')
+      ctx.fillStyle = '#e8c996'
+      ctx.fillRect(left + 97, top + 20, width - 115, 2)
+      const cellWidth = (width - 28) / 2
+      cells.forEach(([label, value], index) => {
+        const column = index % 2
+        const row = Math.floor(index / 2)
+        const cellLeft = left + 14 + column * cellWidth
+        const cellTop = top + 38 + row * 47
+        view.panel(cellLeft, cellTop, cellWidth - 8, 39, row % 2 ? '#fff0d0' : '#ffedbf', 10)
+        view.text(label, cellLeft + 39, cellTop + 20, 13, '#755c49', 62)
+        view.text(value, cellLeft + cellWidth - 42, cellTop + 20, 16, '#973a1b', cellWidth - 83)
+      })
+    },
+  }
+}
+
+function enemyAbility(enemy: EnemyInfo): ModalRow {
+  return {
+    height: 128,
+    draw(view, left, top, width) {
+      const { ctx } = view
+      view.panel(left, top, width, 118, '#fff1d0', 16)
+      ctx.fillStyle = '#8a501b'
+      ctx.fillRect(left + 14, top + 15, 5, 20)
+      view.text('攻击与技能', left + 73, top + 25, 16, '#8a501b')
+      view.panel(left + 14, top + 48, 82, 30, '#e96c3e', 9)
+      view.text('攻击方式', left + 55, top + 63, 14, '#fff8df')
+      view.text(enemy.ability, left + 112, top + 63, 15, '#674b38', width - 126)
+      view.text('击败提示', left + 55, top + 97, 13, '#a4391d')
+      view.text('在战斗时限内击倒首领即可通过试炼', left + 207, top + 97, 13, '#755c49', width - 144)
+    },
+  }
 }
 
 export function showProfile(modal: Modal, member: Member, material: Species): void {
