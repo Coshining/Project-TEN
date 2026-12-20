@@ -75,11 +75,13 @@ export function lineup(team: Member[]): ModalRow {
   }
 }
 
-export function confirmPublish(modal: Modal, team: Member[], publish: () => void, back: () => void): void {
+export function confirmPublish(
+  modal: Modal, squad: { team: Member[]; source: string }, publish: () => void, back: () => void,
+): void {
   modal.showRows('上榜守擂', [
-    caption('匿名公开本局通关阵容'),
+    caption(`匿名公开${squad.source}`),
     caption('其他玩家可查看队伍并向你挑战'),
-    lineup(team),
+    lineup(squad.team),
     controls({ label: '确认发布', run: publish }, { label: '暂不发布', run: back }),
   ])
 }

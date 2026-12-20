@@ -1,3 +1,4 @@
+import { cleared } from '../../collection/state.js'
 import type { Game } from '../../game/rules.js'
 import { reserveRunId } from '../../session/index.js'
 import type { Modal } from '../../ui/modal.js'
@@ -39,13 +40,26 @@ export function showVictoryBoard(
   modal: Modal, game: Game, save: (game: Game) => Promise<void>, options: Options = {},
 ): void {
   if (!enabled) return modal.show('挑战榜', ['云服务未启用，暂时无法查看挑战榜。'])
-  if (game.phase !== 'result' || !game.team.length) {
-    return modal.show('挑战榜', ['请先通关普通冒险。'])
-  }
   let board: VictoryBoard
   let tab: Tab = 'world'
   let page = 0
-  const prepare = () => save(game)
+  const local = cleared(game)
+  const payload = local ? { game } : {}
+  const prepare = local ? () => save(game) : undefined
+
+  function attacker() {
+    if (local) return { team: game.team, source: '本局通关阵容' }
+    if (board.attackTeam?.length) return { team: board.attackTeam, source: '云端最近通关阵容' }
+  }
+
+  function needTeam(back: () => void): void {
+    const actions = [{ label: '返回', run: back }]
+    if (options.adventure) actions.push({ label: '继续冒险', run: options.adventure })
+    modal.show('还没有通关阵容', [
+      '在普通冒险中击败最终首领，通关阵容就能用于挑战和上榜守擂。',
+      '本次没有消耗挑战次数。',
+    ], actions)
+  }
 
   function show(): void {
     modal.showRows(tab === 'world' ? '对战大厅 · 世界榜' : '对战大厅 · 擂友榜', boardRows(board, tab, page, {
@@ -77,9 +91,11 @@ export function showVictoryBoard(
   }
 
   function publish(): void {
-    confirmPublish(modal, game.team, () => void request(modal, {
+    const squad = attacker()
+    if (!squad) return needTeam(show)
+    confirmPublish(modal, squad, () => void request(modal, {
       title: '正在发布守擂队伍', prepare,
-      send: () => call<'victoryPublish'>({ action: 'victoryPublish', game }),
+      send: () => call<'victoryPublish'>({ action: 'victoryPublish', ...payload }),
       accept: result => {
         board = result
         if (board.mine) inspect(board.mine)
@@ -113,17 +129,19 @@ export function showVictoryBoard(
   }
 
   function inspect(entry: VictoryEntry): void {
+    const squad = attacker()
     inspectTeam(modal, board, entry, {
-      back: show, publish,
+      back: show, publish, source: squad?.source,
       add: () => confirmFriend(entry.code, () => inspect(entry)),
       fight: () => {
         if (entry.mine || entry.code === board.myCode) return
+        if (!squad) return needTeam(() => inspect(entry))
         if (board.remaining < 1) return unlock(entry)
         const { code, revision } = entry
         const requestId = reserveRunId()
         void request(modal, {
-          title: '本局通关队伍出战', prepare,
-          send: () => call<'victoryFight'>({ action: 'victoryFight', game, code, revision, requestId }),
+          title: `${squad.source}出战`, prepare,
+          send: () => call<'victoryFight'>({ action: 'victoryFight', ...payload, code, revision, requestId }),
           accept: result => {
             board.remaining = result.remaining
             showResult(modal, result, refresh)

@@ -83,7 +83,7 @@ export function boardRows(board: VictoryBoard, tab: Tab, index: number, actions:
   return rows
 }
 
-type Selection = { back: () => void; add: () => void; publish: () => void; fight: () => void }
+type Selection = { source?: string; back: () => void; add: () => void; publish: () => void; fight: () => void }
 
 export function canPreviewBonus(board: VictoryBoard): boolean {
   return adPreview && board.testEnabled
@@ -93,10 +93,11 @@ export function inspectTeam(modal: Modal, board: VictoryBoard, entry: VictoryEnt
   const rows = [caption(`${entry.team.length} 只 · 守擂 ${entry.defenses} 次`), lineup(entry.team)]
   const back = { label: '返回榜单', run: actions.back }
   if (entry.mine) {
-    rows.push(controls({ label: '发布本局队伍', run: actions.publish }, back))
+    rows.push(controls({ label: '发布通关队伍', run: actions.publish }, back))
   } else {
-    const label = board.remaining > 0 ? '直接挑战' : canPreviewBonus(board) ? '模拟解锁' : '次数已用完'
-    rows.push(caption(`本局通关队伍出战 · 剩余 ${board.remaining} 次`, '#216240'))
+    const label = !actions.source || board.remaining > 0 ? '直接挑战' : canPreviewBonus(board) ? '模拟解锁' : '次数已用完'
+    const source = actions.source ? `出战：${actions.source}` : '通关普通冒险后可出战'
+    rows.push(caption(`${source} · 剩余 ${board.remaining} 次`, '#216240'))
     if (!entry.friend) rows.push(controls({ label: '加游戏内擂友', run: actions.add }, back))
     rows.push(controls({ label, run: actions.fight }, entry.friend ? back : undefined))
   }
