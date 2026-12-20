@@ -2,11 +2,41 @@
 . "$PSScriptRoot\tools.ps1" 'daily-check'
 
 $sdk = @'
-type Row = { value: object }
+import assert from 'node:assert/strict'
+import type { Binding, Ranking } from '../cloud/core/store.ts'
+type Row = { value: Binding | Ranking }
+type Filter = {
+  'value.board'?: string
+  'value.kind'?: string
+  'value.config.date'?: string
+  'value.config.version'?: string
+}
 export const docs = new Map<string, Row>()
 export let writes = 0
+export let scans = 0
+export const hook: { afterScan?: () => void } = {}
 const database = {
+  runTransaction: async <Result>(run: (db: typeof database) => Promise<Result>): Promise<Result> => run(database),
   collection: () => ({
+    where: (filter: Filter) => ({
+      orderBy() { return this },
+      limit: (limit: number) => ({ get: async () => {
+        const rows = [...docs].map(([_id, row]) => ({ _id, ...row }))
+        if (filter['value.board']) {
+          const scores = rows.filter(row => 'board' in row.value && row.value.board === filter['value.board'])
+          return { data: structuredClone(scores.slice(0, limit)) }
+        }
+        scans++
+        assert(limit > 0 && limit <= 100)
+        assert.equal(filter['value.kind'], 'daily')
+        assert.equal(filter['value.config.date'], '2026-12-20')
+        assert(filter['value.config.version'])
+        const runs = rows.filter(({ value }) => 'kind' in value && value.kind === 'daily' &&
+          value.config.date === filter['value.config.date'] && value.config.version === filter['value.config.version'])
+        hook.afterScan?.()
+        return { data: structuredClone(runs.slice(0, limit)) }
+      }}),
+    }),
     doc: (id: string) => ({
       get: async () => ({ data: structuredClone(docs.get(id)) }),
       set: async ({ data }: { data: Row }) => { writes++; docs.set(id, structuredClone(data)) },
@@ -17,11 +47,10 @@ export default { init() {}, database: () => database }
 '@
 $test = @'
 import assert from 'node:assert/strict'
-import { writes } from './daily-sdk.ts'
-import { daily, enroll, submitDaily } from '../cloud/daily.ts'
-import { Store } from '../cloud/core/store.ts'
+import sdk, { docs, hook, scans, writes } from './daily-sdk.ts'
+import { daily, enroll, ranking, submitDaily } from '../cloud/daily.ts'
+import { digest, Store } from '../cloud/core/store.ts'
 import { allocate, begin, settle } from '../src/game/rules.ts'
-import sdk from './daily-sdk.ts'
 
 const store = new Store(sdk.database(), 'local', Date.parse('2026-12-20T04:00Z'))
 const config = await daily(store)
@@ -69,6 +98,35 @@ await store.write('score', bestKey, { ...legacy, seconds: 16, order: legacy.orde
 assert.equal((await submitDaily(store, await play('higher', targets))).progress, 'improved')
 assert.deepEqual(await store.read('score', bestKey), restored)
 console.log('PASS improved / tied / kept / loss')
+
+const open = (owner = store.owner) => ranking(owner, config.date)
+await open()
+assert.equal(scans, 0)
+await store.write('score', bestKey, legacy)
+for (const id of ['tie', 'higher', 'lower']) docs.delete(digest(`run:local:${id}`))
+const original = await store.read('run', store.personal(game.id))
+assert(original?.kind === 'daily' && original.game)
+await store.write('run', store.personal(game.id), { ...original, game: { ...original.game, team: [] } })
+const publicBoard = await open('viewer')
+assert.equal(publicBoard.best, null)
+assert.equal(publicBoard.leaders[0].rank, 1)
+assert(!JSON.stringify(publicBoard).includes('local'))
+assert.equal(scans, 1, 'expected one bounded lookup for missing snapshot')
+assert.deepEqual(publicBoard.leaders[0].team, team)
+assert.deepEqual(await store.read('score', bestKey), restored)
+const mine = await open()
+assert.deepEqual(mine.best, mine.leaders[0])
+assert.equal(scans, 1)
+console.log('PASS legacy run -> public #1 + personal best, one lookup')
+
+await store.write('score', bestKey, legacy)
+hook.afterScan = () => docs.set(digest(`score:${bestKey}`), { value: { ...better, team } })
+const raced = await open()
+delete hook.afterScan
+assert.equal(raced.best?.seconds, 14)
+assert.deepEqual(raced.leaders[0], raced.best)
+assert.deepEqual(await store.read('score', bestKey), { ...better, team })
+console.log('PASS concurrent improvement wins')
 '@
 
 Push-Location -LiteralPath $root

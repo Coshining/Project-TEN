@@ -2,7 +2,7 @@ import type { Battle } from '../src/combat/types.js'
 import { version, type Game } from '../src/game/rules.js'
 import type { DailyBoard, DailyConfig, DailyResult, Score, Standing, TenRequest } from '../src/online/protocol.js'
 import { completed, extendsGame, requireThat, runId } from './core/check.js'
-import { atomic, digest, leaders, type Ranking, type Store } from './core/store.js'
+import { atomic, dailyRuns, digest, leaders, type Ranking, type Store } from './core/store.js'
 
 const dayLength = 86400000
 
@@ -95,14 +95,53 @@ export async function submitDaily(store: Store, input: Game) {
   return { date: config.date, cleared, score, progress }
 }
 
-export async function ranking(owner: string, date: string, refresh = false): Promise<DailyBoard> {
+async function recoverTeams(config: DailyConfig, entries: Ranking[]): Promise<boolean> {
+  const missing = entries.filter(entry => !entry.team?.length)
+  if (!missing.length) return false
+  const recovered = new Map<Ranking, Game['team']>()
+  for (const { _id, value } of await dailyRuns(config)) {
+    const saved = value.game
+    if (value.kind !== 'daily' || value.config?.date !== config.date || value.config.version !== version ||
+      value.config.seed !== config.seed || saved?.version !== version || saved.seed !== config.seed) continue
+    const entry = missing.find(row => !recovered.has(row) && digest(`run:${row.owner}:${saved.id}`) === _id)
+    if (!entry) continue
+    try {
+      const { game, battle } = completed(saved)
+      if (battle.result === '胜利' && matches(entry, measure(battle))) recovered.set(entry, snapshot(game.team))
+    } catch { continue }
+    if (recovered.size === missing.length) break
+  }
+  if (!recovered.size) return false
+  const board = boardKey(config.date)
+  await atomic(missing[0].owner, async store => {
+    const updates: Ranking[] = []
+    for (const [entry, team] of recovered) {
+      const current = await store.read('score', `${entry.owner}:${board}`)
+      if (current?.board === board && current.owner === entry.owner && !current.team?.length && matches(current, entry)) {
+        updates.push({ ...current, team })
+      }
+    }
+    for (const row of updates) await store.write('score', `${row.owner}:${board}`, row)
+  })
+  return true
+}
+
+export async function ranking(owner: string, date: string): Promise<DailyBoard> {
   requireThat(typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date), 'INVALID', '日期无效')
   const board = boardKey(date)
-  const best = await atomic(owner, async store => {
-    requireThat(await store.read('config', board), 'NOT_FOUND', '该日题目不存在')
-    return store.read('score', store.personal(board))
+  const { config, personal } = await atomic(owner, async store => {
+    const config = await store.read('config', board)
+    requireThat(config, 'NOT_FOUND', '该日题目不存在')
+    requireThat(config.date === date && config.version === version, 'VERSION', '该日配置与规则不一致')
+    return { config, personal: await store.read('score', store.personal(board)) }
   })
-  const { entries, rank } = await leaders(board, best, refresh)
+  let result = await leaders(board, owner, personal)
+  const visible = result.best && !result.entries.includes(result.best) ? [...result.entries, result.best] : result.entries
+  if (await recoverTeams(config, visible).catch(() => false)) {
+    const latest = await atomic(owner, store => store.read('score', store.personal(board)))
+    result = await leaders(board, owner, latest)
+  }
+  const { entries, best, rank } = result
   const standing = (entry: Ranking, place: number): Standing => ({
     seconds: entry.seconds, hp: entry.hp, maxHp: entry.maxHp, mine: entry.owner === owner, rank: place,
     ...(entry.team ? { team: snapshot(entry.team) } : {}),

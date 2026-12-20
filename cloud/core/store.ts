@@ -35,6 +35,14 @@ type DocumentRef = {
   remove(): Promise<unknown>
 }
 type Reference = { collection(name: string): { doc(id: string): DocumentRef } }
+type DailyRun = { _id: string; value: Extract<Binding, { kind: 'daily' }> }
+type DailyFilter = {
+  'value.kind': 'daily'
+  'value.config.date': string
+  'value.config.version': string
+  'value.config.seed': number
+  'value.game.phase': 'result'
+}
 type ScoreQuery<Row> = {
   orderBy(field: string, direction: 'asc'): ScoreQuery<Row>
   limit(count: number): ScoreQuery<Row>
@@ -45,6 +53,7 @@ type Database = {
   runTransaction<Result>(callback: (transaction: Reference) => Promise<Result>): Promise<Result>
   command: { lt(order: number): unknown; gt(value: number): unknown; in(values: string[]): unknown }
   collection(name: string): {
+    where(filter: DailyFilter): { limit(count: number): { get(): Promise<{ data: DailyRun[] }> } }
     where(filter: { 'value.board': string; purgeAt: unknown; _id?: unknown }): ScoreQuery<Defense>
     where(filter: { 'value.board': string; 'value.order'?: unknown }): ScoreQuery<Ranking>
     where(filter: { purgeAt: unknown }): { limit(count: number): { get(): Promise<{ data: { _id: string }[] }> } }
@@ -148,31 +157,24 @@ export async function limitUsage(store: Store): Promise<void> {
   await store.write('quota', store.owner, { minute, count, day, total })
 }
 
-const boards = new Map<string, { expiresAt: number; entries: Ranking[] }>()
-
-async function topScores(board: string, refresh: boolean): Promise<Ranking[]> {
-  const cached = boards.get(board)
-  const now = Date.now()
-  if (!refresh && cached && cached.expiresAt > now) return cached.entries
-  const scores = database.collection('ten')
-  const { data } = await scores.where({ 'value.board': board }).orderBy('value.order', 'asc').limit(20).get()
-  const entries = data.map(row => row.value)
-  if (boards.size >= 8) boards.delete(boards.keys().next().value ?? board)
-  boards.set(board, { entries, expiresAt: now + 10000 })
-  return entries
+export async function dailyRuns(config: DailyConfig): Promise<DailyRun[]> {
+  const { data } = await database.collection('ten').where({
+    'value.kind': 'daily', 'value.config.date': config.date, 'value.config.version': config.version,
+    'value.config.seed': config.seed, 'value.game.phase': 'result',
+  }).limit(64).get()
+  return data
 }
 
-export async function leaders(board: string, best: Ranking | undefined, refresh: boolean) {
-  let entries = await topScores(board, refresh)
-  if (!best) return { entries, rank: 0 }
-  const mine = entries.find(entry => entry.owner === best.owner)
-  if (mine ? mine.order !== best.order : entries.length < 20 || best.order < entries[19].order) {
-    entries = await topScores(board, true)
-  }
+export async function leaders(board: string, owner: string, personal?: Ranking) {
+  const { data } = await database.collection('ten').where({ 'value.board': board })
+    .orderBy('value.order', 'asc').limit(20).get()
+  const entries = data.map(row => row.value)
+  const best = entries.find(entry => entry.owner === owner) ?? personal
+  if (!best) return { entries, best, rank: 0 }
   const index = entries.findIndex(entry => entry.order === best.order)
-  if (index >= 0) return { entries, rank: index + 1 }
+  if (index >= 0) return { entries, best, rank: index + 1 }
   const ahead = await database.collection('ten').where({
     'value.board': board, 'value.order': database.command.lt(best.order),
   }).count()
-  return { entries, rank: ahead.total + 1 }
+  return { entries, best, rank: ahead.total + 1 }
 }
