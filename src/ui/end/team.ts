@@ -3,6 +3,8 @@ import type { Battle } from '../../combat/index.js'
 import type { Member } from '../../game/model.js'
 import type { View } from '../kit.js'
 
+export { drawResultBanner } from './celebration.js'
+
 const results: Record<Battle['result'], string> = {
   胜利: '挑战成功！', 失败: '挑战失败', 平局: '平局', 未通关: '未通关',
 }
