@@ -2,13 +2,13 @@ import type { PartyEntry, VideoClaim, VideoKind, VideoTicket } from '../collecti
 import { mode, type Game } from '../game/rules.js'
 import { call, enabled } from '../online/client.js'
 import { track } from '../ops/index.js'
-import type { View } from '../ui/kit.js'
 import type { Modal } from '../ui/modal.js'
 import { Claims } from './queue.js'
 import { adUnitId, configured, RewardedVideo } from './wechat.js'
 
 type Offer = { runId: string; kind: VideoKind; ready: boolean; retryAt: number }
-type Button = { label: string; run: () => Promise<void> }
+export type RewardAction = { label: string; badge: '补领' | '狂欢' | '翻倍' | '测试'; run: () => void }
+type Button = Omit<RewardAction, 'run'> & { run: () => Promise<void> }
 
 export class Ads {
   private readonly claims = new Claims()
@@ -90,7 +90,7 @@ export class Ads {
 
   private prompt(game: Game, ticket: VideoTicket): void {
     this.prepared = undefined
-    if (ticket.runId !== game.id || this.modal.visible) return
+    if (ticket.runId !== game.id) return
     const party = ticket.kind === 'party'
     this.modal.show(party ? '狂欢挑战' : '双倍材料', [
       party ? '完整观看视频后，保留这支队伍，另发五只挑战隐藏首领。' : '完整观看视频后，再领一份本局的基础材料。',
@@ -132,10 +132,10 @@ export class Ads {
     const claim = this.claims.next
     if (claim) {
       const label = claim.kind === 'party' ? '补领狂欢资格' : '补领双倍材料'
-      return { label, run: () => this.confirm(claim) }
+      return { label, badge: '补领', run: () => this.confirm(claim) }
     }
     const party = this.claims.party
-    if (party) return { label: '进入狂欢 · 再发五只', run: () => this.enter(party) }
+    if (party) return { label: '进入狂欢 · 再发五只', badge: '狂欢', run: () => this.enter(party) }
     if (!this.video.ready()) return
     const kind = won ? 'party' : 'double'
     if (this.offer?.runId !== game.id || this.offer.kind !== kind) {
@@ -144,21 +144,21 @@ export class Ads {
     if (Date.now() >= this.offer.retryAt) void this.inspect(this.offer)
     if (!this.offer.ready) return
     const label = won ? '看视频 · 狂欢再发五只' : '看视频 · 材料翻倍'
-    return { label, run: () => this.prepare(game, kind) }
+    return { label, badge: won ? '狂欢' : '翻倍', run: () => this.prepare(game, kind) }
   }
 
-  draw(view: View, game: Game, won: boolean, left: number, top: number, width: number): boolean {
-    if (!enabled || !configured || game.mode !== mode || game.phase !== 'result' || game.tutorial) return false
-    if (!this.claims.restore()) return false
+  update(game: Game, won: boolean): RewardAction | undefined {
+    if (!enabled || !configured || game.mode !== mode || game.phase !== 'result' || game.tutorial) return
+    if (!this.claims.restore() || this.busy) return
+    if (this.prepared && this.modal.visible) return
     if (this.prepared) this.prompt(game, this.prepared)
-    if (this.notice && !this.modal.visible) {
+    if (this.notice) {
+      if (this.modal.visible) return
       this.modal.show(this.notice.title, [this.notice.message])
       this.notice = undefined
     }
-    if (this.busy) return false
     const button = this.button(game, won)
-    if (!button) return false
-    view.button(button.label, left, top, width, 44, () => void this.perform(button.run), '#ffefab')
-    return true
+    if (!button) return
+    return { label: button.label, badge: button.badge, run: () => void this.perform(button.run) }
   }
 }

@@ -52,8 +52,10 @@ function drawMenu(): void {
     return
   }
   const won = history[history.length - 1]?.battle.result === '胜利'
-  const offer = preview || (!party.phase && game.phase === 'result' && village.ready(game) && !game.tutorial
-    && ads.draw(view, game, won, 202, top, 146))
+  const reward = !preview && !party.phase && game.phase === 'result' && village.ready(game)
+    ? ads.update(game, won) : undefined
+  if (reward) view.button(reward.label, 202, top, 146, 44, reward.run, '#ffefab')
+  const offer = preview || reward
   const width = offer ? 89 : 162
   village.button(view, 12, top, width)
   view.button(offer ? '联网' : '联网菜单', offer ? 107 : 186, top, width, 44, () => online.menu(), '#ffe6ad')
