@@ -109,7 +109,7 @@ export class Lobby {
     }
     const lines = ticket
       ? ticket.kind === 'daily' ? [ticket.config.date, ticket.config.rule] : cardLines(ticket)
-      : ['同一组十只动物，不同的分配选择。']
+      : ['收到好友邀请？输入短码即可查看。']
     const game = this.session.game
     actions.push(
       { label: '每日十只', run: () => this.daily() },
@@ -117,31 +117,31 @@ export class Lobby {
       { label: '对战记录', run: () => this.records() },
     )
     if (!ticket) {
-      if (game.phase === 'result') actions.unshift(...this.host(game))
-      else lines.push('普通冒险结算后可发起盲战或开设擂台。')
+      if (game.phase === 'result') actions.push({ label: '好友约战', run: () => this.friends(game) })
+      else lines.push('普通冒险结算后，可到对战大厅发起好友约战。')
       if (this.sync.warning) lines.push(`进度尚未同步：${this.sync.warning}`)
       actions.push({ label: '云存档', run: () => this.cloud(game) })
     }
     this.modal.show('同资源竞技', lines, actions)
   }
 
-  private host(game: Game): Actions {
-    return [
-      { label: '发起盲战', run: () => this.create('blind', game) },
-      { label: '开设擂台', run: () => this.create('arena', game) },
-    ]
-  }
-
   friends(original: Game): void {
     this.cancel()
-    const ready = original.phase === 'result'
-    this.modal.show('好友挑战与破局', [
-      '输入好友短码，或从微信分享卡片进入挑战。',
-      ready ? '可用最近结算的普通阵容邀请好友。' : '普通冒险结算后可发起盲战或开设擂台。',
-    ], [
+    const actions: Actions = [
       { label: '输入短码', run: () => this.inputCode(() => this.friends(original)) },
-      ...(ready ? this.host(original) : []),
-    ])
+    ]
+    const lines = [
+      '同题盲战：同样十只，组完队再揭晓。',
+      '公开攻擂：先看擂主阵容，再组队。',
+      '榜单挑战：用自己的通关队伍直接打。',
+    ]
+    if (original.phase === 'result') {
+      actions.push(
+        { label: '同题盲战', run: () => this.create('blind', original) },
+        { label: '开设擂台', run: () => this.create('arena', original) },
+      )
+    } else lines.push('普通冒险结算后可发起约战，现在可输入短码应战。')
+    this.modal.show('好友约战', lines, actions)
   }
 
   private inputCode(back: () => void, initial = '', error?: string): void {
