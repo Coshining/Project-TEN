@@ -104,6 +104,11 @@ export class Online {
     this.finals?.pause()
   }
 
+  public pausePlayback(): void {
+    this.finals?.pause()
+    this.replay?.pause()
+  }
+
   checkClosed(): void {
     this.lobby.checkClosed()
   }
