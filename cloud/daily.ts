@@ -6,7 +6,7 @@ import { atomic, digest, leaders, type Ranking, type Store } from './core/store.
 
 const dayLength = 86400000
 
-function beijing(now: number): string {
+export function beijing(now: number): string {
   return new Date(now + dayLength / 3).toISOString().slice(0, 10)
 }
 

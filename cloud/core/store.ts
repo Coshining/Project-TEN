@@ -2,6 +2,7 @@ import sdk from 'wx-server-sdk'
 import { createHash } from 'node:crypto'
 import type { Game } from '../../src/game/rules.js'
 import type { Challenge, CloudSave, DailyConfig, Match, Score } from '../../src/online/protocol.js'
+import type { Defense, VictoryRecords } from '../victory/records.js'
 import { requireThat } from './check.js'
 
 export type Host = { card: Challenge; owner: string; game: Game }
@@ -12,7 +13,7 @@ export type Binding =
   | { kind: 'duel'; host: Host; game?: Game; match?: Match }
 
 export type Ranking = Score & { board: string; owner: string; order: number }
-type Records = {
+type Records = VictoryRecords & {
   quota: { minute: number; count: number; day: number; total: number }
   run: Binding
   latest: { runId: string }
@@ -32,17 +33,18 @@ type DocumentRef = {
   remove(): Promise<unknown>
 }
 type Reference = { collection(name: string): { doc(id: string): DocumentRef } }
-type ScoreQuery = {
-  orderBy(field: string, direction: 'asc'): ScoreQuery
-  limit(count: number): ScoreQuery
-  get(): Promise<{ data: { value: Ranking }[] }>
+type ScoreQuery<Row> = {
+  orderBy(field: string, direction: 'asc'): ScoreQuery<Row>
+  limit(count: number): ScoreQuery<Row>
+  get(): Promise<{ data: { value: Row }[] }>
   count(): Promise<{ total: number }>
 }
 type Database = {
   runTransaction<Result>(callback: (transaction: Reference) => Promise<Result>): Promise<Result>
-  command: { lt(order: number): unknown }
+  command: { lt(order: number): unknown; gt(value: number): unknown; in(values: string[]): unknown }
   collection(name: string): {
-    where(filter: { 'value.board': string; 'value.order'?: unknown }): ScoreQuery
+    where(filter: { 'value.board': string; purgeAt: unknown; _id?: unknown }): ScoreQuery<Defense>
+    where(filter: { 'value.board': string; 'value.order'?: unknown }): ScoreQuery<Ranking>
     where(filter: { purgeAt: unknown }): { limit(count: number): { get(): Promise<{ data: { _id: string }[] }> } }
   }
 }
@@ -66,11 +68,26 @@ export function digest(value: string): string {
   return createHash('sha256').update(value).digest('hex').slice(0, 32)
 }
 
+function documentId(name: keyof Records, key: string): string {
+  return digest(`${name}:${key}`)
+}
+
+export async function defenses(board: string, limit: number, keys?: string[]): Promise<Defense[]> {
+  if (keys && !keys.length) return []
+  const ids = keys?.map(key => documentId('victoryDefense', key))
+  const query = database.collection('ten').where({
+    'value.board': board, purgeAt: database.command.gt(Date.now()),
+    ...(ids ? { _id: database.command.in(ids) } : {}),
+  })
+  const { data } = await query.orderBy('value.order', 'asc').limit(limit).get()
+  return data.map(row => row.value)
+}
+
 export class Store {
   constructor(private readonly reference: Reference, readonly owner: string, readonly now: number) {}
 
   private doc(name: keyof Records, key: string): DocumentRef {
-    return this.reference.collection('ten').doc(digest(`${name}:${key}`))
+    return this.reference.collection('ten').doc(documentId(name, key))
   }
 
   async read<Name extends keyof Records>(name: Name, key: string): Promise<Records[Name] | undefined> {
@@ -107,7 +124,8 @@ export async function sweepExpired(): Promise<void> {
     }
     for (const { ref, category } of expired) {
       if (category === 'run') await ref.set({ data: { value: { kind: 'retired' } } })
-      else if (['challenge', 'code', 'published', 'replay', 'history'].includes(category)) await ref.remove()
+      else if (['challenge', 'code', 'published', 'replay', 'history', 'victoryDefense',
+        'victoryPublished', 'victoryReceipt', 'victoryBonus'].includes(category)) await ref.remove()
     }
   })
   if (data.length === 12) nextSweep = now + 1000
