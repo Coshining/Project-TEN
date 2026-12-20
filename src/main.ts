@@ -55,7 +55,7 @@ function resultMenu(): EndMenu {
   const { game, history } = session
   if (online.competitive || session.phase !== 'result') return {}
   const won = history[history.length - 1].battle.result === '胜利'
-  const menu: EndMenu = {}
+  const menu: EndMenu = { settlement: village.settlementFor(game) }
   if (cloudEnabled) {
     menu.share = () => online.shareResult()
     if (won) menu.board = () => online.victoryBoard()

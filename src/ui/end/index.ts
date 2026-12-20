@@ -1,4 +1,5 @@
 import type { Session } from '../../session/index.js'
+import type { Settlement } from '../../village/index.js'
 import type { View } from '../kit.js'
 import type { Modal } from '../modal.js'
 import { showReports, title } from './reports.js'
@@ -9,6 +10,30 @@ export type EndMenu = {
   share?: () => void
   board?: () => void
   party?: Action
+  settlement?: Settlement
+}
+
+function drawSettlement(view: View, settlement: Settlement, bottom: number): number {
+  const height = 44
+  const top = bottom - height
+  const middle = top + height / 2
+  const width = view.width - 24
+  if (settlement.status === 'failed') {
+    view.button('材料结算失败 · 点此重试', 12, top, width, height, settlement.retry, '#ffd59b')
+    return top
+  }
+  view.panel(12, top, width, height, '#fff6dc', 14)
+  if (settlement.status === 'pending') {
+    view.text('本局材料结算中…', view.width / 2, middle, 16, '#80451d')
+  } else if (!settlement.payout) {
+    view.text('历史结算 · 材料已到账，暂无明细', view.width / 2, middle, 16, '#2e6740', width - 16)
+  } else {
+    const { base, bonus } = settlement.payout
+    view.text(`本局材料 ${base + bonus}`, 67, middle, 17, '#904116', 96)
+    view.text(`基础 ${base} + 首次发现 ${bonus}`, view.width / 2 + 18, middle, 15, undefined, width - 182)
+    view.text('已到账', view.width - 48, middle, 16, '#2e6740', 56)
+  }
+  return top
 }
 
 export class EndScreen {
@@ -55,6 +80,7 @@ export class EndScreen {
         view.width / 2, hintTop + 12, 14, undefined, inner - 12)
       summaryBottom = hintTop - gap
     }
+    if (menu.settlement) summaryBottom = drawSettlement(view, menu.settlement, summaryBottom) - gap
     drawSummary(view, game.team, final.battle, view.top + 54, summaryBottom, time)
 
     shortcuts.forEach((action, index) => {
