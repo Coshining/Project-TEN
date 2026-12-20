@@ -23,7 +23,6 @@ type BoardActions = {
   inspect: (entry: VictoryEntry) => void
   publish?: () => void
   codes: () => void
-  refresh: () => void
 }
 
 function entryRow(entry: VictoryEntry, rank: number, tab: Tab, inspect: () => void): ModalRow {
@@ -42,8 +41,7 @@ function entryRow(entry: VictoryEntry, rank: number, tab: Tab, inspect: () => vo
       view.text(`${title} · ${relation}`, left + 143, top + 12, 15, undefined, 120)
       view.text(`擂友码 ${entry.code}`, left + 143, top + 29, 13, '#805027', 120)
       view.text(`守擂 ${entry.defenses} 次`, left + 143, top + 45, 13, '#216240', 120)
-      view.button('看队伍', left + width - 84, top + 6, 82, 44, inspect, '#ffe29a')
-      view.hit(left, top + 2, width - 86, 52, inspect)
+      view.hit(left, top + 2, width, 52, inspect)
     },
   }
 }
@@ -56,11 +54,6 @@ function navigation(page: number, pages: number, actions: BoardActions): ModalRo
       if (page + 1 < pages) view.button('下一页', left + width - 86, top + 4, 86, 44,
         () => actions.turn(page + 1), '#ffedca')
       view.text(`${page + 1} / ${pages}`, left + width / 2, top + 26, 15, '#805027', 80)
-    },
-  }, {
-    height: 52,
-    draw(view, left, top, width) {
-      view.button('更新榜单', left + 48, top + 4, width - 96, 44, actions.refresh, '#ffedca')
     },
   }]
 }

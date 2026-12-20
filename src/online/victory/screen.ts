@@ -109,7 +109,6 @@ export function showVictoryBoard(
         show()
       },
       inspect, publish: !board.mine && !published && attacker() ? publish : undefined,
-      refresh: tab === 'wechat' ? loadWechat : refresh,
       codes: () => friendCodes(modal, board.myCode, confirmFriend, show),
     }))
   }
@@ -175,8 +174,8 @@ export function showVictoryBoard(
         if (entry.mine || entry.code === board.myCode) return
         if (!squad) return needTeam(() => inspect(entry))
         if (!canFight(board)) {
-          modal.show('今日次数已用完', ['当前服务器仍有每日次数限制，可更新榜单确认或明天再来。'], [
-            { label: '返回', run: () => inspect(entry) }, { label: '更新榜单', run: refresh },
+          modal.show('今日次数已用完', ['当前服务器仍有每日次数限制，请明天再来。'], [
+            { label: '返回', run: () => inspect(entry) },
           ])
           return
         }
