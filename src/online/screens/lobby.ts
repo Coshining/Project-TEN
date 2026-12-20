@@ -78,10 +78,26 @@ export class Lobby {
     ])
   }
 
+  readyForFinals(ticket: Ticket): boolean {
+    const { game, phase } = this.session
+    return game.count === 10 && phase === (ticket.kind === 'daily' ? 'result' : 'battle')
+  }
+
+  private returnToOriginal(ticket: Ticket): void {
+    if (this.readyForFinals(ticket)) return this.navigation.leave()
+    this.modal.show('退出挑战，返回原局？', [
+      `挑战进度：${this.session.game.count}/10`,
+      '退出后无法继续本次挑战。普通冒险进度已保留，将恢复到挑战前。',
+    ], [
+      { label: '继续挑战', run: this.navigation.resume },
+      { label: '确认返回', run: this.navigation.leave },
+    ])
+  }
+
   show(ticket?: Ticket): void {
     this.cancel()
     const actions: Actions = []
-    if (ticket) actions.push({ label: '返回原局', run: this.navigation.leave })
+    if (ticket) actions.push({ label: '返回原局', run: () => this.returnToOriginal(ticket) })
     if (!enabled) {
       actions.push({ label: '普通新局', run: () => this.newRun() })
       this.modal.show('云服务未启用', ['无法确认挑战或成绩。可继续普通冒险。'], actions)

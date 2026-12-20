@@ -152,18 +152,15 @@ export class Online {
   }
 
   draw(view: View, timeMs: number, reducedMotion: boolean): boolean {
-    const { game, phase } = this.session
+    const { game } = this.session
     if (game.id !== this.currentId) {
       this.reset()
       this.currentId = game.id
     }
     const ticket = this.entry?.ticket
-    if (!this.replay && ticket && !this.finals && game.count === 10) {
-      const ready = ticket.kind === 'daily' ? phase === 'result' : phase === 'battle'
-      if (ready) {
-        this.finals = this.screen(() => this.leave())
-        this.finals.confirm(game, ticket, this.fresh)
-      }
+    if (!this.replay && ticket && !this.finals && this.lobby.readyForFinals(ticket)) {
+      this.finals = this.screen(() => this.leave())
+      this.finals.confirm(game, ticket, this.fresh)
     }
     const screen = this.replay ?? this.finals
     if (!screen) return false
