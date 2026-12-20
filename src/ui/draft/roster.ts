@@ -44,7 +44,8 @@ function drawFusion(view: View, member: Member, slot: Slot, roster: Roster): voi
   if (wide) drawCreature(view.ctx, roster.material, center - 34, tipTop + tipHeight / 2, 20)
   view.text(label, center + (wide ? 11 : 0), tipTop + tipHeight / 2, width < 82 ? 12 : 15,
     limited ? '#9a3319' : '#653811', tipWidth - (wide ? 31 : 6))
-  view.hit(center - width / 2, bodyTop, width, height - 63, () => roster.assign(member.id))
+  view.hit(center - width / 2, bodyTop, width, height - 63, () => roster.assign(member.id),
+    { scope: roster.team, id: member.id })
 }
 
 export function drawRoster(view: View, modal: Modal, roster: Roster): void {

@@ -44,7 +44,7 @@ function newcomer(view: View, game: Game, top: number, join: () => void): void {
     view.text(`下一只 ${next}`, right, top + 13, 13, '#704631')
     drawCreature(view.ctx, next, right, middle + 11, Math.min(52, height - 24))
   }
-  view.button('＋ 加入队伍', 19, bottom - 63, width - 38, 48, join)
+  view.button('＋ 加入队伍', 19, bottom - 63, width - 38, 48, join, undefined, { scope: game.team, id: 0 })
 }
 
 export function drawDraft(

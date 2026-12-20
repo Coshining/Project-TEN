@@ -1,4 +1,4 @@
-import { Surface } from './surface.js'
+import { Surface, type ReleaseKey } from './surface.js'
 
 const ink = '#48291c'
 const paper = '#fff6dc'
@@ -58,7 +58,7 @@ export class View extends Surface {
 
   button(
     label: string, left: number, top: number, width: number, height: number,
-    action: () => void, fill = sunny
+    action: () => void, fill = sunny, release?: ReleaseKey
   ): void {
     const depth = Math.min(5, height * 0.1)
     const face = height - depth
@@ -80,6 +80,6 @@ export class View extends Surface {
 
     const hitWidth = Math.max(44, width)
     const hitHeight = Math.max(44, height)
-    this.hit(centerX - hitWidth / 2, centerY - hitHeight / 2, hitWidth, hitHeight, action)
+    this.hit(centerX - hitWidth / 2, centerY - hitHeight / 2, hitWidth, hitHeight, action, release)
   }
 }

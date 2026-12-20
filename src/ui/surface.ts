@@ -6,8 +6,8 @@ type WindowInfo = {
   safeArea?: { top: number; bottom: number; left?: number; right?: number }
 }
 
-type TouchPoint = { clientX: number; clientY: number }
-type TouchStart = { touches: TouchPoint[] }
+type TouchPoint = { identifier: number; clientX: number; clientY: number }
+type TouchEvent = { touches: TouchPoint[]; changedTouches: TouchPoint[] }
 
 type GameCanvas = {
   width: number
@@ -20,8 +20,13 @@ declare const wx: {
   getWindowInfo?(): WindowInfo
   getSystemInfoSync(): WindowInfo
   getMenuButtonBoundingClientRect?(): { bottom: number }
-  onTouchStart(handler: (event: TouchStart) => void): void
+  onTouchStart(handler: (event: TouchEvent) => void): void
+  onTouchMove(handler: (event: TouchEvent) => void): void
+  onTouchEnd(handler: (event: TouchEvent) => void): void
+  onTouchCancel(handler: () => void): void
 }
+
+export type ReleaseKey = { scope: object; id: number }
 
 type Target = {
   left: number
@@ -29,6 +34,7 @@ type Target = {
   right: number
   bottom: number
   action: () => void
+  release?: ReleaseKey
 }
 
 export class Surface {
@@ -44,6 +50,7 @@ export class Surface {
   private readonly density: number
   private readonly targets: Target[] = []
   private blockedUntil = 0
+  private pending?: { start: TouchPoint; target: Target }
 
   constructor() {
     const info = wx.getWindowInfo?.() ?? wx.getSystemInfoSync()
@@ -66,10 +73,16 @@ export class Surface {
     this.ctx = this.canvas.getContext('2d')
     this.ctx.save()
     wx.onTouchStart(event => this.press(event))
+    wx.onTouchMove(({ touches }) => {
+      if (this.pending && (touches.length !== 1 || !this.heldTarget(touches[0]))) this.pending = undefined
+    })
+    wx.onTouchEnd(event => this.release(event))
+    wx.onTouchCancel(() => { this.pending = undefined })
   }
 
   begin(): void {
-    this.block()
+    if (this.pending && !this.heldTarget(this.pending.start)) this.pending = undefined
+    this.targets.length = 0
     const { ctx } = this
     ctx.restore()
     ctx.save()
@@ -88,6 +101,7 @@ export class Surface {
   }
 
   block(): void {
+    this.pending = undefined
     this.targets.length = 0
   }
 
@@ -96,24 +110,55 @@ export class Surface {
     this.blockedUntil = Date.now() + 260
   }
 
-  hit(left: number, top: number, width: number, height: number, action: () => void): void {
-    this.targets.push({ left, top, right: left + width, bottom: top + height, action })
+  hit(left: number, top: number, width: number, height: number, action: () => void, release?: ReleaseKey): void {
+    this.targets.push({ left, top, right: left + width, bottom: top + height, action, release })
   }
 
-  private press(event: TouchStart): void {
-    if (event.touches.length !== 1 || Date.now() < this.blockedUntil) return
-    const point = event.touches[0]
+  private targetAt(point: TouchPoint): Target | undefined {
     const horizontal = (point.clientX - this.offset) / this.scale
     const vertical = point.clientY / this.scale
-    if (horizontal < 0 || horizontal >= this.width || vertical < 0 || vertical >= this.height) return
+    if (!(horizontal >= 0 && horizontal < this.width && vertical >= 0 && vertical < this.height)) return
 
     for (let index = this.targets.length - 1; index >= 0; index--) {
       const target = this.targets[index]
       if (horizontal < target.left || horizontal >= target.right) continue
       if (vertical < target.top || vertical >= target.bottom) continue
-      this.block()
-      target.action()
+      return target
+    }
+  }
+
+  private heldTarget(point: TouchPoint): Target | undefined {
+    const pending = this.pending
+    if (!pending || pending.start.identifier !== point.identifier) return
+    const original = pending.target
+    const current = this.targetAt(point)
+    if (!current?.release || !original.release) return
+    if (current.release.scope !== original.release.scope || current.release.id !== original.release.id) return
+    if (current.left !== original.left || current.right !== original.right) return
+    if (current.top !== original.top || current.bottom !== original.bottom) return
+    return current
+  }
+
+  private press({ touches }: TouchEvent): void {
+    this.pending = undefined
+    if (touches.length !== 1 || Date.now() < this.blockedUntil) return
+    const start = touches[0]
+    const target = this.targetAt(start)
+    if (!target) return
+    if (target.release) {
+      this.pending = { start, target }
       return
     }
+    this.block()
+    target.action()
+  }
+
+  private release({ touches, changedTouches }: TouchEvent): void {
+    if (!this.pending) return
+    const target = !touches.length && changedTouches.length === 1 ? this.heldTarget(changedTouches[0]) : undefined
+    this.pending = undefined
+    if (!target) return
+    this.block()
+    target.action()
   }
 }
