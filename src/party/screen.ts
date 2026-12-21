@@ -1,7 +1,6 @@
 import { drawBoss, drawCreature } from '../art/index.js'
 import type { Battle } from '../combat/types.js'
 import { drawDraftView } from '../ui/draft/index.js'
-import { draftToolLeft } from '../ui/draft/progress.js'
 import { drawResultBanner } from '../ui/end/team.js'
 import type { View } from '../ui/kit.js'
 import type { Modal } from '../ui/modal.js'
@@ -26,16 +25,12 @@ export function draft(view: View, modal: Modal, round: Round, actions: DraftActi
       `第 ${total} 只分配后挑战隐藏首领${lion.name}。`,
       '点怪名看情报，点等级看融合对比。',
       '点队员融合，点「加入队伍」单独上场。',
-      '额外五只 · 不计正式成绩与排名；关闭游戏或进程被回收后不保留进度。',
+      '独立娱乐局，不影响十只阵容、成绩和排名。',
     ]),
     tools: middle => {
-      const buttonLeft = view.width - 84
-      const messageLeft = draftToolLeft(view.width)
-      const messageWidth = buttonLeft - messageLeft - 8
-      const messageCenter = messageLeft + messageWidth / 2
-      view.text(round.message, messageCenter, middle - 9, 13, '#704631', messageWidth)
-      view.text('额外五只 · 不计正式成绩', messageCenter, middle + 9, 12, '#704631', messageWidth)
-      view.button('退出狂欢', buttonLeft, middle - 16, 68, 32, actions.quit, '#ffedb9')
+      view.text(round.message, 214, middle - 9, 13, '#704631', 108)
+      view.text('独立娱乐局 · 不计成绩', 214, middle + 9, 12, '#704631', 108)
+      view.button('退出狂欢', view.width - 84, middle - 16, 68, 32, actions.quit, '#ffedb9')
     },
   })
 }

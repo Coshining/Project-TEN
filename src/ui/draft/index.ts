@@ -8,7 +8,7 @@ import type { View } from '../kit.js'
 import type { Modal } from '../modal.js'
 import { showEnemyProfile } from './profile.js'
 import { drawProgress, type Progress } from './progress.js'
-import { drawRoster, rosterHasOverflow, rosterSpace } from './roster.js'
+import { drawRoster, rosterSpace } from './roster.js'
 
 export { drawBoxScreen } from './box.js'
 
@@ -77,16 +77,8 @@ export function drawDraftView(view: View, modal: Modal, draft: Draft): void {
     }
     draft.assign(member.id)
   }
-  const rosterTop = top
-  const rosterBottom = bottom
-  const overflow = rosterHasOverflow(draft.team, rosterBottom - rosterTop)
-  drawProgress(view, {
-    ...draft,
-    firstTutorial: draft.firstTutorial,
-    teamCount: draft.team.length,
-    overflow,
-  }, start, header)
-  drawRoster(view, modal, { team: draft.team, material: draft.current, assign, top: rosterTop, bottom: rosterBottom })
+  drawProgress(view, draft, start, header)
+  drawRoster(view, modal, { team: draft.team, material: draft.current, assign, top, bottom })
   newcomer(view, draft, bottom)
 }
 
@@ -98,12 +90,10 @@ export function drawDraft(
   const stage = count < 3 ? 3 : count < 6 ? 6 : 10
   const enemy = enemyInfo(stage, game.seed)
   const duel = count === 9 ? duelKind : undefined
-  const blind = duel === 'blind'
   const hasHistory = game.events.some(event => event.action === '试炼')
   drawDraftView(view, modal, {
     team, current: deck[count], next: deck[count + 1], assign,
-    count, total: deck.length, encounterAt: stage, enemyName: enemy.name, duelKind: duel,
-    teamCount: team.length,
+    count, total: deck.length, encounterAt: stage, enemyName: enemy.name,
     firstTutorial: game.tutorial && count === 1,
     inspect: () => showEnemyProfile(modal, enemy, [], duel),
     explain: () => modal.show('招募进度', [
