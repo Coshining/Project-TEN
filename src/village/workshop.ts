@@ -14,7 +14,7 @@ export class Workshop {
   constructor(
     collection: Collection,
     private readonly modal: Modal,
-    private readonly change: (action: VillageAction) => void,
+    private readonly change: (action: VillageAction, confirmed: () => void) => void,
   ) {
     this.preview = collection.decoration ?? collection.owned[0] ?? decorations[0]
   }
@@ -37,12 +37,12 @@ export class Workshop {
       label: '确认购买',
       run: () => {
         this.modal.close()
-        this.change({ kind: 'buy', decoration })
+        this.change({ kind: 'buy', decoration }, () => undefined)
       },
     }])
   }
 
-  private picker(view: View, collection: Collection, top: number): void {
+  private picker(view: View, collection: Collection, top: number, interactive: boolean): void {
     decorations.forEach((name, index) => {
       const center = view.width / 2 + (index - 1) * 112
       const selected = this.preview === name
@@ -51,11 +51,14 @@ export class Workshop {
       drawDecoration(view, name, center, top + 25, 45)
       view.text(name, center, top + 55, 16)
       view.text(status, center, top + 74, 13, '#80502e')
-      view.hit(center - 52, top, 104, 87, () => { this.preview = name })
+      if (interactive) view.hit(center - 52, top, 104, 87, () => { this.preview = name })
     })
   }
 
-  draw(view: View, collection: Collection, time: number, home: () => void): void {
+  draw(
+    view: View, collection: Collection, time: number, home: () => void,
+    sync?: { message: string; retry?: () => void },
+  ): void {
     const top = view.top + 54
     const bottom = view.bottom - 6
     const active = collection.decoration === this.preview
@@ -69,17 +72,20 @@ export class Workshop {
     const area = { top: top + 50, bottom: bottom - 192, time }
     drawLandscape(view, area, this.preview)
     drawResidents(view, area, collection)
-    this.picker(view, collection, bottom - 180)
-    const current = collection.decoration ? `村里正摆着${collection.decoration}` : '村里还没摆装饰'
+    this.picker(view, collection, bottom - 180, !sync)
+    const current = sync?.message ?? (collection.decoration ? `村里正摆着${collection.decoration}` : '村里还没摆装饰')
     view.panel(12, bottom - 86, 336, 31, '#fff6dc')
-    view.text(`${current} · 点上方装饰试摆，不花材料`, view.width / 2, bottom - 70, 14, '#774124', 318)
+    view.text(sync ? current : `${current} · 点上方装饰试摆，不花材料`,
+      view.width / 2, bottom - 70, 14, sync?.retry ? '#9a432d' : '#774124', 318)
     const missing = prices[this.preview] - collection.materials
     const buy = missing > 0 ? `还差 ${missing} 材料 · 查看获取方式` : `花 ${prices[this.preview]} 材料买下${this.preview}`
     const place = active ? `收起${this.preview}` : `摆放${this.preview}`
-    view.button(owned ? place : buy, 12, bottom - 47, 336, 47, () => {
+    view.button(sync?.retry ? '重新同步' : sync ? '等待同步…' : owned ? place : buy,
+      12, bottom - 47, 336, 47, () => {
+      if (sync?.retry) return sync.retry()
+      if (sync) return
       if (!owned) return this.buy(collection)
-      this.change({ kind: 'decorate', decoration: active ? null : this.preview })
-      home()
-    })
+      this.change({ kind: 'decorate', decoration: active ? null : this.preview }, home)
+    }, sync ? '#e8d8b0' : undefined)
   }
 }

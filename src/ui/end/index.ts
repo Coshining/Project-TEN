@@ -1,5 +1,6 @@
 import type { Session } from '../../session/index.js'
 import type { Settlement } from '../../village/index.js'
+import { showHistory } from '../battle/index.js'
 import type { View } from '../kit.js'
 import type { Modal } from '../modal.js'
 import { showReports, title } from './reports.js'
@@ -56,7 +57,9 @@ export class EndScreen {
     view.text('全员已恢复满血，保留所有成长', center, top + 57, 17, '#2e6740')
     view.text(report.battle.fact, center, top + 87, 15, undefined, view.width - 48)
     drawTeam(view, game.team, top + height + 6, controls - 10)
-    view.button('继续招募', 12, controls, view.width - 24, 52, () => session.continueDraft())
+    const width = (view.width - 36) / 2
+    view.button('查看本场', 12, controls, width, 52, () => showHistory(this.modal, history, 'rank'), '#fff3cd')
+    view.button('继续招募', 24 + width, controls, width, 52, () => session.continueDraft())
   }
 
   private result(view: View, session: Session, time: number, menu: EndMenu): void {
@@ -64,10 +67,12 @@ export class EndScreen {
     const final = history[history.length - 1]
     const won = final.battle.result === '胜利'
     const height = view.bottom - view.top < 590 ? 46 : 52
-    const controls = view.bottom - height - 10
+    const choiceHeight = won ? height : 64
+    const controls = view.bottom - choiceHeight - 10
     const shortcuts: Action[] = []
     if (won && menu.share) shortcuts.push({ label: '分享挑战', run: menu.share })
     if (won && menu.board) shortcuts.push({ label: '挑战榜', run: menu.board })
+    if (!won && menu.share) shortcuts.push({ label: '请好友破局', run: menu.share })
     if (menu.party) shortcuts.push(menu.party)
     const first = shortcuts.length ? controls - height - 8 : controls
     const gap = 8
@@ -90,20 +95,28 @@ export class EndScreen {
     })
 
     let left = 12
-    if (!won && menu.share) {
-      view.button('请好友破局', left, controls, 112, height, menu.share, '#b6edda')
-      left += 112 + gap
-    }
     const moreLeft = view.width - 12 - 68
-    view.button(won ? '换十只' : '原班再试', left, controls, moreLeft - gap - left, height,
-      () => session.restart(!won))
-    view.button('更多', moreLeft, controls, 68, height, () => this.more(session, won), '#fff3cd')
+    if (won) {
+      view.button('换十只', left, controls, moreLeft - gap - left, height,
+        () => session.restart(false))
+    } else {
+      const choicesWidth = moreLeft - gap - left
+      const choiceWidth = (choicesWidth - gap) / 2
+      const choice = (choiceLeft: number, label: string, detail: string, run: () => void): void => {
+        view.button(label, choiceLeft, controls, choiceWidth, height, run)
+        view.text(detail, choiceLeft + choiceWidth / 2, controls + height + 13, 11, '#704631', choiceWidth - 8)
+      }
+      choice(left, '原班再试', '同样顺序 · 重新分配', () => session.restart(true))
+      choice(left + choiceWidth + gap, '换十只', '新顺序 · 重新探索', () => session.restart(false))
+    }
+    view.button('更多', moreLeft, controls, 68, choiceHeight, () => this.more(session, won), '#fff3cd')
   }
 
   private more(session: Session, won: boolean): void {
-    const alternate = { label: won ? '原班再试' : '换十只', run: () => session.restart(won) }
-    const report = { label: '战报', run: () => showReports(this.modal, session.history) }
-    const hint = won ? '原班再试会保留出场顺序。' : '换十只会重新抽取一组动物。'
-    this.modal.show('更多', [hint], [report, alternate])
+    const report = { label: '本局战报', run: () => showReports(this.modal, session.history) }
+    if (!won) return this.modal.show('更多', ['上一局已结算；重新开始请直接选择下方的两种方式。'], [report])
+    this.modal.show('更多', ['原班再试会保留出场顺序。'], [report,
+      { label: '原班再试', run: () => session.restart(true) },
+    ])
   }
 }

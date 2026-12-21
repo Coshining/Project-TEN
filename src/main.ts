@@ -42,8 +42,10 @@ session.onCommit = game => {
 if (session.phase === 'box' && !online.competitive) trackGame(session.game, session.game.mode)
 
 function existingParty(): void {
-  modal.show('已有狂欢进度', ['可以继续当前狂欢，或退出后再开始新的狂欢。'], [
-    { label: '继续已有狂欢', run: () => {
+  modal.show('已有狂欢进度', [
+    '本次运行中可返回当前狂欢。关闭游戏或进程被回收后，已分配的额外五只不会保留。',
+  ], [
+    { label: '返回狂欢', run: () => {
       modal.close()
       navigation.actions.play()
     } },
@@ -60,7 +62,7 @@ function resultMenu(): EndMenu {
     menu.share = () => online.shareResult()
     if (won) menu.board = () => online.victoryBoard()
   }
-  menu.party = party.phase ? { label: '已有狂欢', run: existingParty } : ads.update(game, won, village.ready(game))
+  menu.party = party.phase ? { label: '返回狂欢', run: existingParty } : ads.update(game, won, village.ready(game))
   return menu
 }
 
@@ -115,7 +117,7 @@ function drawScene(timeMs: number): void {
       drawBoxScreen(view, sceneryTime, () => assign(0))
       break
     case 'draft':
-      drawDraft(view, modal, session.game, assign, history)
+      drawDraft(view, modal, session.game, assign, history, online.duelKind)
       break
     case 'feedback':
       session.drawFeedback(view, timeMs)

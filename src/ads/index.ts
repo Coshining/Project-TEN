@@ -132,7 +132,7 @@ export class Ads {
     }
     const party = this.claims.party
     if (party) {
-      const label = party === runId ? '进入狂欢' : '进入旧局狂欢'
+      const label = party === runId ? '开始狂欢' : '开始旧局狂欢'
       return { label, run: () => void this.perform(() => this.enter(party)) }
     }
   }

@@ -82,7 +82,7 @@ export class Navigation {
       return false
     }
     if (this.party.phase) {
-      this.modal.show('已有狂欢进度', ['请先在首页继续或退出当前狂欢，再开始新的试玩。'])
+      this.modal.show('已有狂欢进度', ['狂欢只在本次运行中保留。请先返回或退出当前狂欢，再开始新的试玩。'])
       return false
     }
     return this.home || (!this.village.visible && this.session.phase === 'result' && !this.session.game.tutorial)
@@ -116,7 +116,7 @@ export class Navigation {
     const challenge = this.online.challenge
     if (this.online.competitive && !challenge) return { primary: '检查存档' }
     if (this.party.phase && !challenge) {
-      const primary = this.party.phase === 'result' ? '狂欢结算' : '继续狂欢'
+      const primary = this.party.phase === 'result' ? '狂欢结算' : '返回狂欢'
       return { primary, secondary: '退出狂欢' }
     }
     const progress = `${challenge ?? '普通冒险'} · ${game.count}/10`
@@ -174,8 +174,8 @@ export class Navigation {
   private localHistory(): void {
     const { history } = this.session
     const lines = history.map(({ stage, battle }) => `${stageName(stage)} · ${battle.result} · ${battle.fact}`)
-    if (!lines.length) lines.push('完成第一次试炼后，可在这里查看战报。')
-    this.modal.show('本局战绩', lines, history.map(({ stage, battle }) => ({
+    if (!lines.length) lines.push('完成第一次试炼后，可在这里查看最近冒险战报。')
+    this.modal.show('最近冒险', lines, history.map(({ stage, battle }) => ({
       label: stageName(stage), run: () => this.modal.show(stageName(stage), reportLines(battle)),
     })))
   }
@@ -186,7 +186,7 @@ export class Navigation {
       `本地进度：${this.session.game.count} / 10`,
       '当前使用本地存档，未启用云存档与联网对战。',
     ], [
-      { label: '本局战绩', run: this.actions.history },
+      { label: '最近冒险', run: this.actions.history },
       ...(!freeRewards && adPreview ? [{ label: '广告测试', run: this.previewAds }] : []),
     ])
   }

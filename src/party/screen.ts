@@ -25,11 +25,11 @@ export function draft(view: View, modal: Modal, round: Round, actions: DraftActi
       `第 ${total} 只分配后挑战隐藏首领${lion.name}。`,
       '点怪名看情报，点等级看融合对比。',
       '点队员融合，点「加入队伍」单独上场。',
-      '独立娱乐局，不影响十只阵容、成绩和排名。',
+      '额外五只 · 不计正式成绩与排名；关闭游戏或进程被回收后不保留进度。',
     ]),
     tools: middle => {
       view.text(round.message, 214, middle - 9, 13, '#704631', 108)
-      view.text('独立娱乐局 · 不计成绩', 214, middle + 9, 12, '#704631', 108)
+      view.text('额外五只 · 不计正式成绩', 214, middle + 9, 12, '#704631', 108)
       view.button('退出狂欢', view.width - 84, middle - 16, 68, 32, actions.quit, '#ffedb9')
     },
   })

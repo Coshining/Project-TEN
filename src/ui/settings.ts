@@ -53,7 +53,8 @@ function speaker(ctx: CanvasRenderingContext2D): void {
 function homeButton(view: View, home: () => void): void {
   const top = view.top + 2
   view.panel(8, top + 1, 44, 42, '#fff6dc', 16)
-  frame(view.ctx, pen => pen.layer(30, top + 22, 0.88, cottage))
+  frame(view.ctx, pen => pen.layer(30, top + 15, 0.58, cottage))
+  view.text('首页', 30, top + 33, 13, ink)
   view.hit(8, top, 44, 44, home)
 }
 
@@ -109,9 +110,12 @@ export class Settings {
     const width = home ? 82 : 92
     channelButton(view, audio, 'music', left, width)
     channelButton(view, audio, 'sound', left + width + 7, width)
-    const label = `减弱动效：${this.reducedMotion ? '开' : '关'}`
     const motionLeft = left + 2 * (width + 7)
-    view.button(label, motionLeft, view.top + 2, view.width - motionLeft - 8, 44, () => this.toggleMotion(),
-      this.reducedMotion ? '#cceaa4' : '#fff6dc')
+    const motionWidth = view.width - motionLeft - 8
+    const center = motionLeft + motionWidth / 2
+    view.panel(motionLeft, view.top + 3, motionWidth, 42, this.reducedMotion ? '#cceaa4' : '#fff6dc', 16)
+    view.text('减少场景动效', center, view.top + 17, 14, ink)
+    view.text(this.reducedMotion ? '开' : '关', center, view.top + 32, 12, this.reducedMotion ? '#2e6740' : '#ad3624')
+    view.hit(motionLeft, view.top + 2, motionWidth, 44, () => this.toggleMotion())
   }
 }
