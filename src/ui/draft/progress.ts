@@ -5,28 +5,38 @@ const accent = '#a4391d'
 
 export type Progress = {
   count: number
+  teamCount?: number
   total: number
   encounterAt: number
   enemyName: string
+  duelKind?: 'blind' | 'arena'
+  overflow?: boolean
+  firstTutorial?: boolean
   explain: () => void
   inspect: () => void
   tools?: (middle: number) => void
 }
 
 function drawEncounter(view: View, progress: Progress, top: number): void {
-  const { count, encounterAt, enemyName } = progress
-  const remaining = encounterAt - count - 1
-  const timing = remaining ? `本只分配后还剩 ${remaining} 只` : '本只分配后'
+  const { count, encounterAt, enemyName, duelKind } = progress
+  const duel = encounterAt === 10 && count === 9 && duelKind
+  const anonymous = duel === 'blind'
+  const encounter = duel ? (anonymous ? '盲战 · 第10只揭晓' : '擂台 · 第10只揭晓') : enemyName
   const center = view.width - 50
-  const nameWidth = enemyName.length * 16
-  view.text(timing, 162, top + 21, 13, '#704631', 124)
-  drawBoss(view.ctx, enemyName, center - 61, top + 21, 38)
-  view.text(enemyName, center, top + 20, 16, accent)
+  const nameWidth = encounter.length * 16
+  view.text(`还需分配 ${Math.max(0, progress.total - count)} 只`, 100, top + 21, 13, '#704631', 150)
+  if (duel) {
+    view.panel(center - 61, top + 2, 38, 38, '#fff5d3', 10)
+    view.text('?', center - 42, top + 21, 22, '#a66d35')
+  } else {
+    drawBoss(view.ctx, enemyName, center - 61, top + 21, 38)
+  }
+  view.text(encounter, center + 8, top + 20, 13, accent, 102)
   view.ctx.save()
   view.ctx.fillStyle = accent
-  view.ctx.fillRect(center - nameWidth / 2, top + 31, nameWidth, 2)
+  view.ctx.fillRect(center + 8 - Math.min(nameWidth, 100) / 2, top + 31, Math.min(nameWidth, 100), 2)
   view.ctx.restore()
-  view.hit(center - nameWidth / 2, top, nameWidth, 44, progress.inspect)
+  view.hit(center - 61, top, 112, 44, progress.inspect)
 }
 
 export function drawProgress(view: View, progress: Progress, top: number, height: number): void {
@@ -45,5 +55,11 @@ export function drawProgress(view: View, progress: Progress, top: number, height
   }
   const middle = top + (height + 46) / 2
   tools?.(middle)
-  view.text('点队员融合', tools ? 106 : width / 2, middle, 18)
+  const left = tools ? 106 : width / 2
+  const leftWidth = tools ? 148 : width - 22
+  view.text(progress.firstTutorial ? '点队员＝融合 · 加入队伍＝新成员'
+    : `已上场 ${progress.teamCount ?? progress.count} 人 · 点队员融合`,
+  left, middle, progress.firstTutorial ? 14 : 15, undefined, leftWidth)
+  const next = progress.overflow ? '上滑查看队尾' : `还需分配 ${Math.max(0, progress.total - progress.count)} 只开战`
+  view.text(next, left, middle + 19, 12, '#704631', leftWidth)
 }
