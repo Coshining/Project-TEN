@@ -8,8 +8,8 @@ export type Tab = 'world' | 'wechat' | 'friends'
 const tabs: Tab[] = ['world', 'wechat', 'friends']
 export const tabNames: Record<Tab, string> = { world: '世界榜', wechat: '微信好友', friends: '擂友' }
 const hints: Record<Tab, string> = {
-  world: '普通冒险通关自动上榜，点击擂主查看阵容',
-  wechat: '仅显示正在守擂的微信同玩互动好友',
+  world: '普通冒险通关自动上榜；榜单挑战只记战绩，不接管擂台',
+  wechat: '仅显示正在守擂的微信同玩互动好友，授权只用于本页筛选',
   friends: '擂友在游戏内添加，不是微信好友榜',
 }
 const empty: Record<Tab, string> = {
@@ -78,7 +78,7 @@ export function boardRows(board: VictoryBoard, state: BoardPage, actions: BoardA
   const buttons = [{ label: '擂友码', run: actions.codes, color: '#ffe6ad' }]
   if (mine) buttons.push({ label: '我的擂台', run: () => actions.inspect(mine), color: '#ffcf42' })
   else if (actions.publish) buttons.push({ label: '补发上榜', run: actions.publish, color: '#ffcf42' })
-  if (invitations) buttons.push({ label: '好友约战', run: invitations, color: '#aee8bd' })
+  if (invitations) buttons.push({ label: '发起好友挑战', run: invitations, color: '#aee8bd' })
   rows.push({
     height: 52,
     draw(view, left, top, width) {
@@ -104,10 +104,11 @@ export function inspectTeam(modal: Modal, board: VictoryBoard, entry: VictoryEnt
   if (mine) {
     rows.push(caption('这套阵容正在守擂，邀请好友来挑战吧'), controls(back))
   } else {
-    const label = !actions.source ? '如何出战' : canFight(board) ? '直接挑战' : '查看次数'
-    const source = actions.source ? `出战：${actions.source}` : '通关普通冒险后可出战'
+    const label = !actions.source ? '如何出战' : canFight(board) ? '立即对战' : '查看次数'
+    const source = actions.source ? `使用最近通关队伍：${actions.source}` : '通关普通冒险后可出战'
     const quota = board.unlimited === true ? '不限次数' : `剩余 ${board.remaining} 次`
     rows.push(caption(`${source} · ${quota}`, '#216240'))
+    rows.push(caption('榜单挑战胜利只记入战绩，不会接管这套擂台', '#8a501b'))
     if (!entry.friend) rows.push(controls({ label: '加游戏内擂友', run: actions.add }, back))
     rows.push(controls({ label, run: actions.fight }, entry.friend ? back : undefined))
   }
@@ -144,8 +145,9 @@ export function showResult(modal: Modal, result: VictoryResult, refresh: () => v
   const report = () => modal.show('挑战战报', reportLines(battle), [
     { label: '返回战果', run: () => showResult(modal, result, refresh, unlimited) },
   ])
-  modal.showRows(`挑战结果 · ${battle.result}`, [
+  modal.showRows(`榜单挑战结果 · ${battle.result}`, [
     summary, caption(`对战 ${last.time} 秒 · 对方守擂 ${defenses} 次`),
+    caption('本场只记录榜单战绩，不改变擂台归属', '#8a501b'),
     caption(battle.fact), caption(unlimited ? '挑战不限次数' : `今日各榜共剩 ${remaining} 次`, '#216240'),
     controls({ label: '返回榜单', run: refresh }, { label: '查看战报', run: report }),
   ])

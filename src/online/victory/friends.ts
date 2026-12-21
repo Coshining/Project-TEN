@@ -12,7 +12,7 @@ export function friendCodes(modal: Modal, board: VictoryBoard, submit: Submit, b
   function menu(message = ''): void {
     modal.showRows('我的专属擂友码', [
       caption(`榜单名称 · ${playerName(board)}`, '#216240'),
-      caption('授权后展示微信昵称，默认使用游戏称号'),
+      caption('擂友码只用于添加游戏内擂友，不是微信好友授权'),
       {
         height: 66,
         draw(view, left, top, width) {

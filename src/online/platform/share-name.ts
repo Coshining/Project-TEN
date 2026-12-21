@@ -31,15 +31,15 @@ export class ShareName {
           view.text('关闭可取消本次分享', center, top + 92, 15, '#216240', width)
           return
         }
-        view.text('未授权时默认展示游戏称号', center, top + 102, 15, undefined, width)
-        view.text('已有昵称会保留', center, top + 127, 14, '#216240', width)
+        view.text('仅展示于挑战榜和擂主名片，不影响上榜或分享', center, top + 102, 15, undefined, width)
+        view.text('首次未授权时使用游戏称号；已有昵称不会被清除', center, top + 127, 14, '#216240', width)
       },
     }, {
       height: 54,
       draw: (view, left, top, width) => {
         const span = (width - 12) / 2
         view.button('取消分享', left, top + 5, saving ? width : span, 44, () => this.cancel(), '#ffe6ad')
-        if (!saving) view.button('使用游戏称号', left + span + 12, top + 5, span, 44, () => void choose())
+        if (!saving) view.button('保留已有昵称并继续', left + span + 12, top + 5, span, 44, () => void choose())
       },
     }])
     const active = modal.currentPage()

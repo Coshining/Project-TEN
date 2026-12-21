@@ -10,6 +10,7 @@ import { call } from '../client.js'
 import { drawDuel } from '../duel.js'
 import type { Ticket } from '../platform/backup.js'
 import type { DailyResult, DuelResult } from '../protocol.js'
+import { beginCloudWait, type CloudWait } from '../wait.js'
 import { outcome, roster, scoreLine } from './labels.js'
 import { showStandings } from './standings.js'
 
@@ -75,15 +76,23 @@ function duelSummary(result: DuelResult): Summary {
   const { frames, limit } = result.battle
   const final = frames[frames.length - 1]
   const defending = result.role === 'defender'
+  const leaderboard = result.leaderboard === true
   const timeout = won === null && final.time >= limit && final.units.some(unit => unit.hp > 0)
-  const title = won === null ? (timeout ? '超时平局' : '双方平局') : won ? '对战胜利！' : '对战失败'
+  const title = leaderboard
+    ? won === null ? '榜单挑战平局' : won ? '榜单挑战胜利！' : '榜单挑战失败'
+    : result.kind === 'blind'
+      ? won === null ? '同题盲战平局' : won ? '同题盲战胜利！' : '同题盲战失败'
+      : won === null ? (timeout ? '好友攻擂超时平局' : '好友攻擂平局')
+        : won ? '好友攻擂成功！' : '好友攻擂失败'
   const side = defending ? '守方 · 上方' : '攻方 · 下方'
   const detail = `我方为${side} · ${final.time} 秒`
   const advice = timeout ? '回放看看哪些队员撑到了最后' : '回放看看前排何时倒下，再调整融合顺序'
   return {
     title, won, detail,
     context: result.outcome === 'stale' ? '擂主已更换，本场仅记入历史' : outcome(result),
-    tip: won ? (defending ? '回放看看你的队伍如何守住阵线' : `我方：${result.battle.fact}`) : advice,
+    tip: leaderboard
+      ? '榜单挑战只记入战绩，不会接管擂台'
+      : won ? (defending ? '回放看看你的队伍如何守住阵线' : `我方：${result.battle.fact}`) : advice,
   }
 }
 
@@ -95,6 +104,9 @@ export class Finals {
   private elapsed = 0
   private speed = 1
   private announce = false
+  private requestToken = 0
+  private wait?: CloudWait
+  private waitingNotice = ''
 
   constructor(
     private readonly modal: Modal,
@@ -103,9 +115,34 @@ export class Finals {
   ) {}
 
   confirm(game: Game, ticket: Ticket, fresh: boolean): void {
+    this.wait?.finish()
+    const token = ++this.requestToken
     this.error = ''
+    this.waitingNotice = ''
+    this.result = undefined
+    this.retry = () => this.confirm(game, ticket, fresh)
+    let wait: CloudWait | undefined
+    const current = () => token === this.requestToken && !this.result && (wait?.current() ?? true)
+    wait = beginCloudWait({
+      current,
+      onSlow: () => {
+        if (current()) this.waitingNotice = '仍在连接，请稍候…'
+      },
+      onLong: () => {
+        if (!current()) return
+        this.waitingNotice = '连接时间较长，云端可能尚未确认。'
+        wait?.finish()
+      },
+      onCancel: () => this.cancelWaiting(),
+    })
+    this.wait = wait
     void submit(game, ticket).then(result => {
+      if (!current()) return
+      wait?.finish()
+      if (this.wait !== wait) return
+      this.wait = undefined
       this.result = result
+      this.waitingNotice = ''
       if (ticket.kind === 'daily') {
         track('每日确认', game.id, ticket.kind)
       } else {
@@ -117,14 +154,30 @@ export class Finals {
         this.play()
       }
     }).catch(error => {
+      if (!current()) return
+      wait?.finish()
+      if (this.wait !== wait) return
+      this.wait = undefined
       this.error = error instanceof Error ? error.message : '云端暂未确认，请重试。'
     })
-    this.retry = () => this.confirm(game, ticket, fresh)
   }
 
   private retry?: () => void
 
+  private cancelWaiting(): void {
+    this.wait?.finish()
+    this.wait = undefined
+    this.requestToken++
+    this.retry = undefined
+    this.error = ''
+    this.waitingNotice = ''
+    this.controls.leave()
+  }
+
   replay(result: DuelResult): void {
+    this.wait?.finish()
+    this.wait = undefined
+    this.requestToken++
     this.result = result
     this.play()
   }
@@ -186,7 +239,9 @@ export class Finals {
       '以下伤害排行与日志结论按攻方视角记录。', ...reportLines(result.battle),
     ]) }
     if (defending || result.outcome === 'captured') return { primary: replay, more: [report] }
-    const label = result.outcome === 'stale' ? '挑战新擂主' : '再战'
+    const label = result.leaderboard
+      ? '再挑战此队'
+      : result.outcome === 'stale' ? '挑战当前擂主' : '再战'
     const primary = { label, run: () => this.controls.rematch(result.challengeId) }
     return { primary, more: [replay, report] }
   }
@@ -212,7 +267,7 @@ export class Finals {
       view.text(summary.tip, center, card + 103, 15, '#246348', 300)
     }
     view.button(primary.label, 32, card + 148, 296, 56, primary.run)
-    view.button('返回', 32, card + 216, 142, 48, this.controls.leave, '#fff2c6')
+    view.button('返回普通冒险', 32, card + 216, 142, 48, this.controls.leave, '#fff2c6')
     view.button('更多', 186, card + 216, 142, 48, () => {
       this.modal.show('更多选项', [summary.context], more)
     }, '#fff2c6')
@@ -230,10 +285,14 @@ export class Finals {
     const middle = (view.top + 52 + view.bottom) / 2
     view.panel(16, middle - 190, view.width - 32, 380, undefined, 22)
     const expired = this.error.includes('过期')
-    view.text(expired ? '挑战已过期' : this.error ? '尚未确认' : '正在等待云端确认', center, middle - 116, 22)
-    view.text(this.error || '已锁定本局选择', center, middle - 52, 16, undefined, 292)
-    if (expired) view.button('返回', 40, middle + 14, 280, 46, controls.leave)
-    else if (this.error && this.retry) view.button('重试本局', 40, middle + 14, 280, 46, this.retry)
+    const delayed = this.waitingNotice.includes('时间较长')
+    view.text(expired ? '挑战已过期' : this.error ? '尚未确认' : delayed ? '仍在连接' : '正在等待云端确认', center, middle - 116, 22)
+    view.text(this.error || this.waitingNotice || '已锁定本局选择', center, middle - 52, 16, undefined, 292)
+    if (expired) view.button('返回普通冒险', 40, middle + 14, 280, 46, controls.leave)
+    else if (this.retry && (this.error || delayed)) {
+      view.button('重试提交', 40, middle + 14, 132, 46, this.retry)
+      view.button('取消等待', 188, middle + 14, 132, 46, this.cancelWaiting.bind(this), '#fff2c6')
+    } else view.button('取消等待', 40, middle + 14, 280, 46, this.cancelWaiting.bind(this), '#fff2c6')
     view.button('更多选项', 40, middle + 80, 280, 46, controls.menu, '#fff2c6')
   }
 }

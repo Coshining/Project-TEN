@@ -1,4 +1,5 @@
 import { version, type Game } from '../../game/rules.js'
+import { cleared } from '../../collection/state.js'
 import { reserveRunId, type Session } from '../../session/index.js'
 import type { Modal } from '../../ui/modal.js'
 import { call, enabled } from '../client.js'
@@ -12,10 +13,12 @@ import { showCodeEntry } from './code-entry.js'
 import { fetchReport, showRecords, showReport } from './history.js'
 import { showInvitation } from './invitation.js'
 import { showDaily } from './standings.js'
+import { beginCloudWait, type CloudWait } from '../wait.js'
 
 type Actions = { label: string; run: () => void }[]
 type Navigation = {
   competitive: () => boolean
+  ticket: () => Ticket | undefined
   start: (runId: string, ticket: Ticket) => void
   leave: () => void
   replay: (result: DuelResult, back: () => void) => void
@@ -52,26 +55,51 @@ export class Lobby {
   }
 
   private request<Value>(
-    work: () => Promise<Value>, accept: (value: Value) => void, onError?: (message: string) => void,
+    work: (current?: () => boolean) => Promise<Value>, accept: (value: Value) => void, onError?: (message: string) => void,
     notice = '正在连接云端，关闭可取消等待。', actions: Actions = [],
   ): void {
     const token = ++this.generation
     const runId = this.session.game.id
     this.waiting = true
-    this.modal.show('正在连接', [notice], actions)
-    const active = this.modal.currentPage()
+    let active: () => boolean
+    let wait: CloudWait
+    const showWaiting = (lines: string[], buttons: Actions) => {
+      this.modal.show('正在连接', lines, buttons)
+      active = this.modal.currentPage()
+    }
+    const cancel = { label: '取消等待', run: () => {
+      wait.cancel()
+    } }
+    const cancelToLobby = () => {
+      if (token !== this.generation) return
+      this.cancel()
+      this.show(this.navigation.ticket())
+    }
+    showWaiting([notice], [cancel, ...actions])
     const current = () => token === this.generation && runId === this.session.game.id && active()
-    void work().then(value => {
+    wait = beginCloudWait({
+      current,
+      onSlow: () => showWaiting([notice, '仍在连接，请稍候…'], [cancel, ...actions]),
+      onLong: () => showWaiting(['连接时间较长，云端可能尚未确认。'], [
+        { label: '重试', run: () => this.request(work, accept, onError, notice, actions) },
+        { label: '返回大厅', run: cancelToLobby },
+      ]),
+      onCancel: cancelToLobby,
+    })
+    void work(current).then(value => {
       if (!current()) return
+      wait.finish()
       this.waiting = false
       accept(value)
     }).catch(error => {
       if (!current()) return
+      wait.finish()
       this.waiting = false
       const message = error instanceof Error ? error.message : '请检查网络后重试。'
       if (onError) return onError(message)
       this.modal.show('暂时无法完成', [message], [
         { label: '重试', run: () => this.request(work, accept, onError, notice, actions) },
+        { label: '返回大厅', run: cancelToLobby },
       ])
     })
   }
@@ -99,7 +127,7 @@ export class Lobby {
     ])
   }
 
-  show(ticket?: Ticket): void {
+  show(ticket = this.navigation.ticket()): void {
     this.cancel()
     const actions: Actions = []
     if (ticket) actions.push({ label: '返回原局', run: () => this.returnToOriginal(ticket) })
@@ -117,8 +145,8 @@ export class Lobby {
       { label: '对战记录', run: () => this.records() },
     )
     if (!ticket) {
-      if (game.phase === 'result') actions.push({ label: '好友约战', run: () => this.friends(game) })
-      else lines.push('普通冒险结算后，可到对战大厅发起好友约战。')
+      if (game.phase === 'result') actions.push({ label: '发起好友挑战', run: () => this.friends(game) })
+      else lines.push('普通冒险结算后，可到挑战大厅发起好友挑战。')
       if (this.sync.warning) lines.push(`进度尚未同步：${this.sync.warning}`)
       actions.push({ label: '云存档', run: () => this.cloud(game) })
     }
@@ -128,9 +156,11 @@ export class Lobby {
   friends(original: Game): void {
     this.cancel()
     const finished = original.phase === 'result'
+    const passed = cleared(original)
     showFriends(this.modal, () => this.inputCode(() => this.friends(original)),
-      finished ? () => this.create('blind', original) : undefined,
-      finished ? () => this.create('arena', original) : undefined)
+      finished && passed ? () => this.create('blind', original) : undefined,
+      finished && passed ? () => this.create('arena', original) : undefined,
+      finished && !passed ? () => this.create('rescue', original) : undefined)
   }
 
   private inputCode(back: () => void, initial = '', error?: string): void {
@@ -183,8 +213,9 @@ export class Lobby {
   }
 
   private create(kind: ChallengeKind, game: Game, direct = false): void {
-    this.request(async () => {
+    this.request(async (current = () => true) => {
       await this.sync.push(game)
+      if (!current || !current()) throw new Error('请求已取消。')
       return call<'create'>({ action: 'create', kind, game })
     }, card => {
       compatible(card)
@@ -222,8 +253,7 @@ export class Lobby {
     if (!enabled) return this.show()
     this.request(() => call<'lookup'>({ action: 'lookup', key }), card => {
       compatible(card)
-      if (card.kind === 'rescue' && !this.navigation.competitive()) return this.startRescue(card)
-      showOffer(this.modal, card, this.navigation.resume, () => this.bind(card))
+      showOffer(this.modal, card, this.navigation.resume, () => this.bind(card), this.navigation.competitive())
     }, onError)
   }
 

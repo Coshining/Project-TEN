@@ -38,6 +38,7 @@ export class Online {
     this.currentId = session.game.id
     this.lobby = new Lobby(session, modal, this.sync, {
       competitive: () => this.competitive,
+      ticket: () => this.entry?.ticket,
       start: (runId, ticket) => this.start(runId, ticket),
       leave: () => this.leave(),
       replay: (result, back) => this.watch(result, back),
@@ -100,11 +101,16 @@ export class Online {
     return Boolean(this.playback)
   }
 
+  get duelKind(): 'blind' | 'arena' | undefined {
+    const kind = this.entry?.ticket.kind
+    return kind === 'blind' || kind === 'arena' ? kind : undefined
+  }
+
   get challenge(): string | undefined {
     switch (this.entry?.ticket.kind) {
       case 'daily': return '每日十只'
       case 'blind': return blindTitle
-      case 'arena': return '擂台挑战'
+      case 'arena': return '好友攻擂'
       case 'rescue': return '好友破局'
     }
   }
@@ -163,7 +169,7 @@ export class Online {
   }
 
   menu(): void {
-    this.lobby.show(this.entry?.ticket)
+    this.lobby.show()
   }
 
   commit(game: Game): void {

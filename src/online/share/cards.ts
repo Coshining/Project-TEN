@@ -26,21 +26,40 @@ function detailRows(card: Exclude<Challenge, { kind: 'arena' }>): ModalRow[] {
   return rows
 }
 
-export function showOffer(modal: Modal, card: Challenge, resume: () => void, enter: () => void): void {
+function factRows(card: Challenge): ModalRow[] {
+  const facts: Record<Challenge['kind'], string[]> = {
+    blind: ['阵容公开性　提交后揭晓对手阵容', '排名　不计榜 · 材料　不发材料'],
+    arena: ['阵容公开性　守擂阵容公开', '排名　不计每日排名 · 材料　不发材料'],
+    rescue: ['阵容公开性　不公开对手阵容', '排名　不计排名 · 材料　不发材料'],
+  }
+  return facts[card.kind].map(text => ({
+    height: 24,
+    draw(view, left, top, width) {
+      view.text(text, left + width / 2, top + 12, 14, '#70401e', width)
+    },
+  }))
+}
+
+export function showOffer(
+  modal: Modal, card: Challenge, resume: () => void, enter: () => void, hasCompetitive = false,
+): void {
   const rows: ModalRow[] = [
     ...(card.kind === 'arena' ? arenaRows(card) : detailRows(card)),
+    ...factRows(card),
     {
       height: 24,
       draw(view, left, top, width) {
-        const text = card.kind === 'blind' ? '进入后再揭晓对手阵容。' : '确认后才会开始挑战，不会替换当前普通冒险。'
+        const text = hasCompetitive
+          ? '开始后会替换当前竞技进度，普通冒险仍已保留。'
+          : '开始前已保留普通冒险进度，挑战不会覆盖它。'
         view.text(text, left + width / 2, top + 12, 14, '#216240', width)
       },
     },
   ]
   if (card.kind === 'arena') {
-    modal.showRows('公开擂台', rows, {
+    modal.showRows('好友攻擂', rows, {
       fixedRows: [arenaCode(card.code)],
-      actions: [{ label: '返回大厅', run: resume }, { label: '报名攻擂', run: enter }],
+      actions: [{ label: '返回大厅', run: resume }, { label: '开始攻擂', run: enter }],
     })
     return
   }
@@ -56,15 +75,15 @@ export function showOffer(modal: Modal, card: Challenge, resume: () => void, ent
 }
 
 export function showFriends(
-  modal: Modal, input: () => void, blind?: () => void, arena?: () => void,
+  modal: Modal, input: () => void, blind?: () => void, arena?: () => void, rescue?: () => void,
 ): void {
   const rows: ModalRow[] = [
     {
       height: 76,
       draw(view, left, top, width) {
-        sectionTitle(view, '好友约战', left, top, width)
+      sectionTitle(view, '好友挑战', left, top, width)
         view.text('输入好友发来的短码，查看邀请内容。', left + width / 2, top + 48, 14, undefined, width)
-        view.text('在公开擂台展示阵容，邀请好友来挑战。', left + width / 2, top + 69, 13, '#216240', width)
+        view.text('选择同题盲战、好友攻擂或好友破局。', left + width / 2, top + 69, 13, '#216240', width)
       },
     },
     {
@@ -74,27 +93,44 @@ export function showFriends(
       },
     },
   ]
-  if (blind || arena) {
+  if (blind || arena || rescue) {
+    const three = Boolean(blind && arena && rescue)
+    const choiceHeight = three ? 276 : 168
     rows.push({
-      height: 168,
+      height: choiceHeight,
       draw(view, left, top, width) {
-        sectionTitle(view, '选择约战方式', left, top, width)
-        const span = blind && arena ? (width - 10) / 2 : width
-        if (blind) {
-          view.panel(left, top + 38, span, 105, '#fff2c6', 14)
-          view.text('?', left + span / 2, top + 72, 32, '#8a501b')
-          view.text('同题盲战', left + span / 2, top + 116, 16)
-          view.hit(left, top + 38, span, 105, blind)
+        sectionTitle(view, '选择赛制', left, top, width)
+        const drawChoice = (
+          callback: (() => void) | undefined, label: string, detail: string, cardLeft: number,
+          cardTop: number, cardWidth: number, color: string, ink: string,
+        ): void => {
+          if (!callback) return
+          view.panel(cardLeft, cardTop, cardWidth, 100, color, 14)
+          view.text(label, cardLeft + cardWidth / 2, cardTop + 29, 17, ink, cardWidth - 12)
+          view.text(detail, cardLeft + cardWidth / 2, cardTop + 64, 13, ink, cardWidth - 12)
+          view.hit(cardLeft, cardTop, cardWidth, 100, callback)
         }
-        if (arena) {
-          const cardLeft = left + (blind ? span + 10 : 0)
-          view.panel(cardLeft, top + 38, span, 105, '#d9f0c4', 14)
-          view.text('公开擂台', cardLeft + span / 2, top + 70, 17, '#216240')
-          view.text('展示阵容 · 邀请攻擂', cardLeft + span / 2, top + 105, 13, '#5e7448', span - 12)
-          view.hit(cardLeft, top + 38, span, 105, arena)
+        if (three) {
+          const span = (width - 10) / 2
+          drawChoice(blind, '同题盲战', '提交后揭晓 · 不排名', left, top + 38, span, '#fff2c6', '#8a501b')
+          drawChoice(arena, '好友攻擂', '阵容公开 · 胜利可换擂', left + span + 10, top + 38, span, '#d9f0c4', '#216240')
+          drawChoice(rescue, '好友破局', '同首领重组 · 不发材料', left, top + 154, width, '#ffe0c4', '#a03f23')
+          return
         }
+        const callbacks = [
+          blind && { callback: blind, label: '同题盲战', detail: '提交后揭晓 · 不排名', color: '#fff2c6', ink: '#8a501b' },
+          arena && { callback: arena, label: '好友攻擂', detail: '阵容公开 · 胜利可换擂', color: '#d9f0c4', ink: '#216240' },
+          rescue && { callback: rescue, label: '好友破局', detail: '同首领重组 · 不发材料', color: '#ffe0c4', ink: '#a03f23' },
+        ].filter((choice): choice is {
+          callback: () => void; label: string; detail: string; color: string; ink: string
+        } => Boolean(choice))
+        const span = callbacks.length === 2 ? (width - 10) / 2 : width
+        callbacks.forEach((choice, index) => drawChoice(
+          choice.callback, choice.label, choice.detail, left + index * (span + 10), top + 38,
+          span, choice.color, choice.ink,
+        ))
       },
     })
   }
-  modal.showRows('好友约战', rows)
+  modal.showRows('好友挑战', rows)
 }

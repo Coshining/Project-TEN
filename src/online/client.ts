@@ -20,6 +20,7 @@ const reasons: Record<ErrorCode, string> = {
   NOT_FOUND: '记录不存在', CONFLICT: '记录已经更新，请重新获取', VERSION: '规则版本不兼容',
   LIMIT: '请求过于频繁，请稍后重试', FORBIDDEN: '无权进行此操作',
 }
+const requestTimeoutMs = 30_000
 
 export async function call<Kind extends Action>(request: TenRequest<Kind>): Promise<TenData<Kind>> {
   if (!enabled || !wx.cloud) throw new Error('微信云服务未启用，可继续普通冒险。')
@@ -29,8 +30,18 @@ export async function call<Kind extends Action>(request: TenRequest<Kind>): Prom
       wx.cloud.init({ env: environment })
       initialized = true
     }
-    const reply = await wx.cloud.callFunction<Kind>({ name: cloudFunction, data: request })
-    response = reply.result
+    let timeout: ReturnType<typeof setTimeout> | undefined
+    try {
+      const reply = await Promise.race([
+        wx.cloud.callFunction<Kind>({ name: cloudFunction, data: request }),
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(() => reject(new Error('timeout')), requestTimeoutMs)
+        }),
+      ])
+      response = reply.result
+    } finally {
+      if (timeout) clearTimeout(timeout)
+    }
   } catch {
     throw new Error('无法连接微信云服务，请检查网络后重试。')
   }

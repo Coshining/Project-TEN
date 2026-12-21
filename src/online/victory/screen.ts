@@ -9,6 +9,7 @@ import { confirmPublish } from './lineup.js'
 import { nickname, playerName, type Player } from './name.js'
 import type { VictoryBoard, VictoryEntry, VictoryResult } from './protocol.js'
 import { loadWechatBoard, openWechatSettings } from './wechat.js'
+import { beginCloudWait, type CloudWait } from '../wait.js'
 
 type Request<Value> = {
   title: string
@@ -19,14 +20,32 @@ type Request<Value> = {
 }
 
 async function request<Value>(modal: Modal, task: Request<Value>): Promise<void> {
-  modal.show(task.title, ['正在连接云端…', '关闭可停止等待，不会撤回已提交的操作。'])
-  const current = modal.currentPage()
+  let active: () => boolean
+  let wait: CloudWait
+  const showWaiting = (lines: string[], actions: { label: string; run: () => void }[]) => {
+    modal.show(task.title, lines, actions)
+    active = modal.currentPage()
+  }
+  const cancel = { label: '取消等待', run: () => wait.cancel() }
+  showWaiting(['正在连接云端…'], [cancel])
+  const current = () => active()
+  wait = beginCloudWait({
+    current,
+    onSlow: () => showWaiting(['仍在连接云端，请稍候…'], [cancel]),
+    onLong: () => showWaiting(['连接时间较长，云端可能尚未确认。'], [
+      { label: '重试', run: () => void request(modal, task) },
+      { label: '返回', run: task.back },
+    ]),
+    onCancel: task.back,
+  })
   try {
     if (task.prepare) await task.prepare()
     if (!current()) return
     const result = await task.send()
+    wait.finish()
     if (current()) task.accept(result)
   } catch (error) {
+    wait.finish()
     if (!current()) return
     const message = error instanceof Error ? error.message : '云端暂时无法确认，请重试。'
     modal.show('暂时无法确认', [message], [
@@ -73,21 +92,48 @@ export function showVictoryBoard(
   async function loadWechat(): Promise<void> {
     wechat = []
     wechatError = ''
-    modal.show('微信好友', ['正在获取同玩互动好友的守擂队伍…'], [
-      { label: '世界榜', run: () => switchTab('world') },
-      { label: '擂友榜', run: () => switchTab('friends') },
-    ])
-    const current = modal.currentPage()
-    try {
-      const [list, latest] = await Promise.all([loadWechatBoard(), call<'victoryBoard'>({ action: 'victoryBoard' })])
-      if (!current()) return
-      wechat = list
-      board = latest
-    } catch (error) {
-      if (!current()) return
-      wechatError = error instanceof Error ? error.message : '微信好友榜暂时不可用，请手动刷新。'
+    async function loadWechatRequest(): Promise<void> {
+      let active: () => boolean
+      let wait: CloudWait
+      const showWaiting = (lines: string[], actions: { label: string; run: () => void }[]) => {
+        modal.show('微信好友', lines, actions)
+        active = modal.currentPage()
+      }
+      const back = () => show()
+      const cancel = { label: '取消等待', run: () => wait.cancel() }
+      showWaiting(['正在获取同玩互动好友的守擂队伍…'], [cancel])
+      const current = () => active()
+      wait = beginCloudWait({
+        current,
+        onSlow: () => showWaiting(['正在获取同玩互动好友的守擂队伍…', '仍在连接，请稍候…'], [cancel]),
+        onLong: () => showWaiting(['连接时间较长，云端可能尚未确认。'], [
+          { label: '重试', run: () => void loadWechatRequest() },
+          { label: '返回榜单', run: back },
+        ]),
+        onCancel: back,
+      })
+      const requestPage = current
+      try {
+        const [list, latest] = await Promise.all([loadWechatBoard(), call<'victoryBoard'>({ action: 'victoryBoard' })])
+        wait.finish()
+        if (!requestPage()) return
+        wechat = list
+        board = latest
+      } catch (error) {
+        wait.finish()
+        if (!requestPage()) return
+        wechatError = error instanceof Error ? error.message : '微信好友榜暂时不可用，请手动刷新。'
+      }
+      show()
     }
-    show()
+    modal.show('微信好友', [
+      '授权仅用于本页筛选与你有同玩互动关系的玩家，不会添加微信好友。',
+      '拒绝后仍可查看世界榜或游戏内擂友榜。',
+    ], [
+        { label: '世界榜', run: () => switchTab('world') },
+        { label: '擂友榜', run: () => switchTab('friends') },
+      { label: '继续授权', run: () => void loadWechatRequest() },
+      ])
   }
 
   function switchTab(next: Tab): void {
@@ -100,7 +146,7 @@ export function showVictoryBoard(
     const error = tab === 'wechat' ? wechatError : ''
     const settings = error.includes('授权') ? openWechatSettings : undefined
     const state = { tab, entries: entries(), error, settings }
-    modal.showRows(`对战大厅 · ${tabNames[tab]}`, boardRows(board, state, {
+    modal.showRows(`挑战榜 · ${tabNames[tab]}`, boardRows(board, state, {
       invitations: options.invitations,
       switchTab,
       inspect, publish: !board.mine && !published && attacker() ? publish : undefined,
