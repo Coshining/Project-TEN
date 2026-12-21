@@ -9,6 +9,7 @@ import { adUnitId, configured, RewardedVideo } from './wechat.js'
 
 type Offer = { runId: string; canWatch?: boolean; retryAt: number }
 type PartyAction = { label: string; run: () => void }
+type PartyLauncher = (entry: PartyEntry) => boolean
 
 export class Ads {
   private readonly claims = new Claims()
@@ -17,11 +18,19 @@ export class Ads {
   private prepared?: VideoTicket
   private busy = false
   private notice?: { title: string; message: string }
+  private readonly usedRunIds = new Set<string>()
 
   constructor(
     private readonly modal: Modal,
-    private readonly launch: (entry: PartyEntry) => void,
+    private readonly launch: PartyLauncher,
   ) {}
+
+  private usedAction(): PartyAction {
+    return {
+      label: '狂欢已使用',
+      run: () => this.modal.show('狂欢已使用', ['本局狂欢已经开始，退出后不能再次进入。']),
+    }
+  }
 
   private async inspect(offer: Offer): Promise<void> {
     const { runId } = offer
@@ -107,6 +116,7 @@ export class Ads {
       throw new Error('云端未确认狂欢阵容。')
     }
     this.claims.consumed(runId)
+    this.usedRunIds.add(runId)
     if (this.offer?.runId === runId) this.offer = undefined
     this.launch(partyEntry)
   }
@@ -141,9 +151,15 @@ export class Ads {
     if (game.mode !== mode || game.phase !== 'result') return
     if (freeRewards) {
       if (!won) return
-      return { label: '狂欢模式', run: () => this.launch({ runId: game.id, team: game.team, extra: 5 }) }
+      if (this.usedRunIds.has(game.id)) return this.usedAction()
+      return { label: '狂欢模式', run: () => {
+        if (this.launch({ runId: game.id, team: game.team, extra: 5 })) this.usedRunIds.add(game.id)
+      } }
     }
-    if (adPreview) return won ? partyPreview(this.modal, game, this.launch) : undefined
+    if (this.usedRunIds.has(game.id)) return this.usedAction()
+    if (adPreview) return won ? partyPreview(this.modal, game, entry => {
+      if (this.launch(entry)) this.usedRunIds.add(entry.runId)
+    }) : undefined
     if (!enabled || this.busy || !this.claims.restore()) return
     if (this.prepared && this.modal.visible) return
     if (this.prepared) this.prompt(game, this.prepared)

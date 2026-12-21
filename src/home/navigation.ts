@@ -67,12 +67,14 @@ export class Navigation {
     this.destination = 'home'
   }
 
-  readonly startParty = (entry: PartyEntry): void => {
-    this.party.start(entry)
+  readonly startParty = (entry: PartyEntry): boolean => {
+    this.modal.close()
+    if (!this.party.start(entry)) return false
     if (this.destination === 'game' && !this.online.competitive && !this.village.visible &&
-      !this.online.replaying && !this.modal.visible && this.session.phase === 'result') {
+      !this.online.replaying && this.session.phase === 'result') {
       this.destination = 'party'
     }
+    return true
   }
 
   private canPreview(): boolean {
@@ -99,7 +101,7 @@ export class Navigation {
       this.previewRequest++
       this.modal.close()
       this.session.pause()
-      this.party.start(entry)
+      if (!this.party.start(entry)) return
       this.destination = fromHome ? 'homeParty' : 'party'
     })
   }

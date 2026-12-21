@@ -15,6 +15,7 @@ type State =
 
 export class Party {
   private state?: State
+  private readonly consumedRunIds = new Set<string>()
 
   constructor(private readonly audio: AudioBus, private readonly modal: Modal) {}
 
@@ -26,13 +27,11 @@ export class Party {
     if (this.state?.phase === 'battle') this.state.playback.pause()
   }
 
-  start(entry: PartyEntry): void {
-    if (this.state) return
+  start(entry: PartyEntry): boolean {
+    if (this.state || this.consumedRunIds.has(entry.runId)) return false
     this.state = { phase: 'draft', round: createRound(entry), readyAt: 0 }
-    this.modal.show('开始狂欢前请留意', [
-      '这是额外五只的独立娱乐局，不计正式成绩与排名。',
-      '进度只在本次运行中保留；关闭游戏或进程被回收后，已分配的额外五只不会保留。',
-    ], [{ label: '进入狂欢', run: () => this.modal.close() }])
+    this.consumedRunIds.add(entry.runId)
+    return true
   }
 
   private readonly exit = (): void => {
