@@ -9,7 +9,7 @@ type Slot = { center: number; top: number; width: number; height: number }
 type Roster = {
   team: Member[]
   material: Species
-  assign: (target: number) => void
+  assign: (member: Member) => void
   top: number
   bottom: number
 }
@@ -23,6 +23,10 @@ const offsets = new WeakMap<Member[], number>()
 
 export function rosterSpace(team: Member[]): number {
   return Math.max(2, Math.ceil(team.length / columnsPerRow)) * minimumRowHeight
+}
+
+export function rosterHasOverflow(team: Member[], space: number): boolean {
+  return rosterSpace(team) > space
 }
 
 function drawLevel(view: View, member: Member, slot: Slot, inspect: () => void): void {
@@ -64,7 +68,7 @@ function drawFusion(view: View, member: Member, slot: Slot, roster: Roster): voi
   if (wide) drawCreature(view.ctx, roster.material, center - 34, tipTop + tipHeight / 2, 20)
   view.text(label, center + (wide ? 11 : 0), tipTop + tipHeight / 2, width < 82 ? 12 : 15,
     limited ? '#9a3319' : '#653811', tipWidth - (wide ? 31 : 6))
-  view.hit(center - width / 2, bodyTop, width, height - fusionOffset - 1, () => roster.assign(member.id),
+  view.hit(center - width / 2, bodyTop, width, height - fusionOffset - 1, () => roster.assign(member),
     { scope: roster.team, id: member.id })
 }
 
@@ -92,7 +96,7 @@ export function drawRoster(view: View, modal: Modal, roster: Roster): void {
   const { team, top, bottom } = roster
   const rows = Math.ceil(team.length / columnsPerRow)
   const space = bottom - top
-  const overflow = rows * minimumRowHeight - space
+  const overflow = rosterSpace(team) - space
   if (rows <= 2 || overflow <= 0) return drawRows(view, modal, roster, rows)
 
   const { ctx, width } = view

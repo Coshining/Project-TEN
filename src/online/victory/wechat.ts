@@ -36,7 +36,7 @@ function friendCloudID(): Promise<string> {
         fail(error) {
           const message = error?.errMsg ?? ''
           const denied = String(error?.err_code) === '-12006' || /deny|denied|cancel|拒绝|取消/i.test(message)
-          if (denied) reject(new Error('未授权游戏互动信息。可点「设置」开启授权后重试。'))
+          if (denied) reject(new Error('未授权游戏互动信息。可点「设置」重试，也可继续看世界榜或擂友榜。'))
           else if (/not supported|not support|不支持/i.test(message)) reject(new Error(unsupported))
           else reject(new Error(unavailable))
         },

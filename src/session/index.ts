@@ -133,16 +133,15 @@ export class Session {
     }
     view.overlay()
     const elapsed = Math.max(0, timeMs - feedback.startedAt)
-    paintFeedback(view, feedback, elapsed)
-    if (elapsed >= feedback.duration) {
-      this.feedback = undefined
-      return
-    }
-    view.hit(0, 0, view.width, view.height, () => {
+    paintFeedback(view, feedback, elapsed, () => {
       if (this.feedback !== feedback || this.modal.visible) return
       this.feedback = undefined
       view.guardTransition()
     })
+    if (elapsed >= feedback.duration) {
+      this.feedback = undefined
+      return
+    }
   }
 
   drawBattle(view: View, timeMs: number, reducedMotion: boolean): void {

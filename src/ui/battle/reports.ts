@@ -14,7 +14,7 @@ function ranking({ damages }: Battle): string[] {
     const share = total ? damage / total : 0
     const length = Math.round(share * 10)
     const bar = '▰'.repeat(length) + '▱'.repeat(10 - length)
-    return `${index + 1}. ${name}  ${damage} 点  ${(share * 100).toFixed(1)}%\n${bar}`
+    return `${index + 1}. ${name}  ${damage} 点  ${(share * 100).toFixed(1)}%  ${bar}`
   })
   return [`全队实伤 ${total} 点`, '分身和幼崽的实伤计入主人', ...rows]
 }
@@ -49,14 +49,31 @@ export function reportLines(battle: Battle): string[] {
 export function showHistory(modal: Modal, reports: Report[], kind: 'log' | 'rank'): void {
   const trials = reports.filter(report => report.stage !== 10).reverse()
   if (!trials.length) return
-  const log = kind === 'log'
-  const lines: string[] = []
-  for (const { stage, battle } of trials) {
-    if (lines.length) lines.push('')
-    lines.push(`【${stageName(stage)}】${battle.result}`)
-    lines.push(...(log ? logLines(battle) : ranking(battle)))
+  let selected = 0
+  let section = kind
+  const render = () => {
+    const report = trials[selected]
+    const log = section === 'log'
+    const lines = [report.battle.result, ...(log ? logLines(report.battle) : ranking(report.battle))]
+    modal.showRows(`${stageName(report.stage)} · ${log ? '战斗日志' : '伤害排行'}`, lines.map(text => ({
+      height: 26,
+      draw(view, left, top, width) { view.text(text, left + width / 2, top + 13, 15, undefined, width) },
+    })), {
+      fixedRows: [
+        { height: 48, draw(view, left, top, width) {
+          const span = (width - 8) / trials.length
+          trials.forEach((item, index) => view.button(stageName(item.stage), left + index * (span + 8), top + 2,
+            span, 42, () => { selected = index; render() }, index === selected ? '#ffcf42' : '#fff0c8'))
+        } },
+        { height: 48, draw(view, left, top, width) {
+          const labels = ['伤害排行', '战斗日志'] as const
+          labels.forEach((label, index) => view.button(label, left + index * (width / 2 + 4), top + 2,
+            width / 2 - 4, 42, () => { section = index ? 'log' : 'rank'; render() },
+            (index === 1) === log ? '#ffcf42' : '#fff0c8'))
+        } },
+      ],
+    })
   }
-  modal.show(log ? '试炼 · 战斗日志' : '试炼 · 伤害排行', lines, [
-    { label: log ? '查看伤害排行' : '查看战斗日志', run: () => showHistory(modal, reports, log ? 'rank' : 'log') },
-  ])
+  if (kind === 'log') section = 'log'
+  render()
 }

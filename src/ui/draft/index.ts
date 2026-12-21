@@ -1,7 +1,7 @@
 import { drawCreature } from '../../art/index.js'
 import { enemyInfo } from '../../combat/index.js'
 import { rulesV1 } from '../../combat/rules.js'
-import { innateNames } from '../../game/growth.js'
+import { innateNames, preview } from '../../game/growth.js'
 import type { Member, Species } from '../../game/model.js'
 import type { Game } from '../../game/rules.js'
 import type { View } from '../kit.js'
@@ -31,6 +31,7 @@ type Draft = Progress & {
   current: Species
   next?: Species
   assign: (target: number) => void
+  firstTutorial?: boolean
 }
 
 function newcomer(view: View, draft: Draft, top: number): void {
@@ -62,22 +63,39 @@ export function drawDraftView(view: View, modal: Modal, draft: Draft): void {
   const footer = Math.max(124, Math.min(158, available - header - rosterSpace(draft.team)))
   const top = start + header
   const bottom = view.bottom - footer
+  const assign = (member: Member) => {
+    const sameKind = member.kind === draft.current
+    if (draft.firstTutorial || draft.team.length >= 6 || sameKind) {
+      modal.show('确认融合目标', [
+        `融合给：${member.kind} #${member.id}`,
+        `本次将${preview(member, draft.current)}。`,
+      ], [
+        { label: '确认融合', run: () => { modal.close(); draft.assign(member.id) } },
+        { label: '返回队伍', run: () => modal.close() },
+      ])
+      return
+    }
+    draft.assign(member.id)
+  }
   drawProgress(view, draft, start, header)
-  drawRoster(view, modal, { team: draft.team, material: draft.current, assign: draft.assign, top, bottom })
+  drawRoster(view, modal, { team: draft.team, material: draft.current, assign, top, bottom })
   newcomer(view, draft, bottom)
 }
 
 export function drawDraft(
-  view: View, modal: Modal, game: Game, assign: (target: number) => void, history: (kind: 'log' | 'rank') => void,
+  view: View, modal: Modal, game: Game, assign: (target: number) => void,
+  history: (kind: 'log' | 'rank') => void, duelKind?: 'blind' | 'arena',
 ): void {
   const { count, deck, team } = game
   const stage = count < 3 ? 3 : count < 6 ? 6 : 10
   const enemy = enemyInfo(stage, game.seed)
+  const duel = count === 9 ? duelKind : undefined
   const hasHistory = game.events.some(event => event.action === '试炼')
   drawDraftView(view, modal, {
     team, current: deck[count], next: deck[count + 1], assign,
     count, total: deck.length, encounterAt: stage, enemyName: enemy.name,
-    inspect: () => showEnemyProfile(modal, enemy),
+    firstTutorial: game.tutorial && count === 1,
+    inspect: () => showEnemyProfile(modal, enemy, [], duel),
     explain: () => modal.show('招募进度', [
       `已分配 ${count} 只，队伍有 ${team.length} 名队员。`,
       '第 3、6 只后试炼，第 10 只后决战。',

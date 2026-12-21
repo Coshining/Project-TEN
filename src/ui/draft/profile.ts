@@ -163,13 +163,21 @@ function skillRows(title: string, items: SkillInfo[], color: string): ModalRow[]
   })
 }
 
-export function showEnemyProfile(modal: Modal, enemy: EnemyInfo, notes: string[] = []): void {
-  const rows = [enemyHero(enemy), enemyAttributes(enemy), enemyAbility(enemy)]
+export function showEnemyProfile(
+  modal: Modal, enemy: EnemyInfo, notes: string[] = [], duelKind?: 'blind' | 'arena',
+): void {
+  const rows = duelKind ? [
+    enemyHero(enemy, true),
+    enemyNote(duelKind === 'blind'
+      ? '对手阵容将在十只分配完成后揭晓。当前仅显示对局规则。'
+      : '擂主阵容将在十只分配完成后揭晓。当前仅显示对局规则。'),
+    battleRules(duelKind),
+  ] : [enemyHero(enemy), enemyAttributes(enemy), enemyAbility(enemy)]
   for (const note of notes) rows.push(enemyNote(note))
-  modal.showRows(`${enemy.name} · 情报`, rows)
+  modal.showRows(duelKind ? `${duelKind === 'blind' ? '同题盲战' : '擂台挑战'} · 规则` : `${enemy.name} · 情报`, rows)
 }
 
-function enemyHero(enemy: EnemyInfo): ModalRow {
+function enemyHero(enemy: EnemyInfo, blind = false): ModalRow {
   return {
     height: 176,
     draw(view, left, top, width) {
@@ -182,13 +190,34 @@ function enemyHero(enemy: EnemyInfo): ModalRow {
       ctx.arc(left + 74, top + 78, 60, 0, Math.PI * 2)
       ctx.fill()
       ctx.restore()
-      drawBoss(ctx, enemy.name, left + 74, top + 80, 112)
+      if (blind) {
+        view.panel(left + 18, top + 28, 112, 104, '#fff5d3', 18)
+        view.text('？', left + 74, top + 80, 54, '#a66d35')
+      } else {
+        drawBoss(ctx, enemy.name, left + 74, top + 80, 112)
+      }
       view.panel(left + 142, top + 18, width - 158, 30, '#fff5d3', 10)
       view.text(stageName(enemy.stage), left + 142 + (width - 158) / 2, top + 33, 14, '#8a501b', width - 174)
-      view.text(enemy.name, left + 142 + (width - 158) / 2, top + 78, 21, '#973a1b', width - 170)
-      view.text('试炼首领', left + 142 + (width - 158) / 2, top + 108, 14, '#755c49', width - 174)
+      view.text(blind ? '对手阵容' : enemy.name, left + 142 + (width - 158) / 2, top + 78, 21, '#973a1b', width - 170)
+      view.text(blind ? '对手阵容匿名' : '试炼首领', left + 142 + (width - 158) / 2, top + 108, 14, '#755c49', width - 174)
       view.panel(left + 153, top + 128, width - 180, 26, '#e96c3e', 9)
-      view.text(`限时 ${enemy.limit} 秒`, left + 153 + (width - 180) / 2, top + 141, 14, '#fff8df', width - 192)
+      view.text(blind ? '提交后同时开战' : `限时 ${enemy.limit} 秒`, left + 153 + (width - 180) / 2, top + 141, 14, '#fff8df', width - 192)
+    },
+  }
+}
+
+function battleRules(duelKind: 'blind' | 'arena'): ModalRow {
+  return {
+    height: 150,
+    draw(view, left, top, width) {
+      const { ctx } = view
+      view.panel(left, top, width, 140, '#fff7df', 16)
+      view.text('本场规则', left + 54, top + 20, 16, '#8a501b')
+      ctx.fillStyle = '#e8c996'
+      ctx.fillRect(left + 97, top + 20, width - 115, 2)
+      view.text(duelKind === 'blind' ? '相同十只动物' : '对手守擂阵容', left + width / 2, top + 59, 16, '#674b38', width - 28)
+      view.text('第十只分配完成后揭晓', left + width / 2, top + 91, 16, '#674b38', width - 28)
+      view.text(duelKind === 'blind' ? '提交后同时开战' : '揭晓后开始对战', left + width / 2, top + 123, 15, '#a4391d', width - 28)
     },
   }
 }

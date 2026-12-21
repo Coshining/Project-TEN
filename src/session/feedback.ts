@@ -64,7 +64,7 @@ function rays(view: View, centerY: number, progress: number): void {
   ctx.restore()
 }
 
-export function paintFeedback(view: View, feedback: Feedback, elapsed: number): void {
+export function paintFeedback(view: View, feedback: Feedback, elapsed: number, skip: () => void): void {
   const { member, cue, label, detail, duration } = feedback
   const centerX = view.width / 2
   const centerY = (view.top + view.bottom) / 2
@@ -84,5 +84,5 @@ export function paintFeedback(view: View, feedback: Feedback, elapsed: number): 
   const name = member.form ?? member.kind
   view.text(`${name}  ·  ${member.level} 级`, centerX, centerY + 75, 23)
   if (detail) view.text(detail, centerX, centerY + 107, 15, '#77492c', view.width - 74)
-  view.text('轻触跳过', centerX, centerY + 148, 15, '#825e44')
+  view.button('跳过 →', centerX - 58, centerY + 124, 116, 42, skip, '#ffe6ad')
 }

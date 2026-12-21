@@ -27,12 +27,21 @@ async function changeVillage(change: VillageAction): Promise<Snapshot> {
   return call<'decorate'>({ action: 'decorate', change })
 }
 
+function changeLabel(change: VillageAction, collection: Collection): string {
+  if (change.kind === 'buy') return `购买${change.decoration}`
+  if (change.kind === 'decorate') return change.decoration ? `摆放${change.decoration}` : `收起${collection.decoration ?? '装饰'}`
+  const slot = `${change.slot + 1} 号位`
+  if (!change.exhibit) return `撤下 ${slot}居民`
+  return collection.display[change.slot] ? `${slot}换成${change.exhibit}` : `${change.exhibit}入住 ${slot}`
+}
+
 export class Village {
   private panel?: Panel
   private collection?: Collection
   private game?: Game
   private settlement?: Settlement
   private pending = 0
+  private changeAction = ''
   private error = ''
   private queue = Promise.resolve()
 
@@ -46,7 +55,7 @@ export class Village {
     return this.panel !== undefined
   }
 
-  private request(work: () => Promise<Snapshot>, game?: Game): void {
+  private request(work: () => Promise<Snapshot>, game?: Game, confirmed?: () => void): void {
     if (game) this.settlement = { status: 'pending' }
     this.pending++
     this.error = ''
@@ -54,8 +63,10 @@ export class Village {
       try {
         const { collection, payout } = await work()
         this.collection = collection
+        this.changeAction = ''
         if (game && game === this.game) this.settlement = { status: 'paid', payout }
         this.error = ''
+        confirmed?.()
       } catch (error) {
         if (game && game !== this.game) return
         if (game) {
@@ -63,7 +74,7 @@ export class Village {
             if (game === this.game && this.settlement?.status === 'failed') this.settle(game)
           } }
         }
-        this.error = error instanceof Error ? error.message : '收藏暂未保存，请重试。'
+        this.error = error instanceof Error && error.message || '收藏暂未保存，请重试。'
       } finally {
         this.pending--
       }
@@ -103,8 +114,19 @@ export class Village {
   }
 
   open(book = false): void {
-    this.panel = new Panel(this.modal, change => this.request(() => changeVillage(change)), book)
+    this.panel = new Panel(this.modal, (change, confirmed) => {
+      if (this.pending || this.error || !this.collection) return
+      this.changeAction = changeLabel(change, this.collection)
+      this.request(() => changeVillage(change), undefined, confirmed)
+    }, enabled ? '微信账号同步' : '本机收藏', book)
     if (!this.pending && !this.error) this.refresh()
+  }
+
+  private retry = (): void => {
+    if (this.pending || !this.error) return
+    if (this.settlement?.status === 'failed') this.settlement.retry()
+    // 写入可能已经完成，只重新读取收藏，不重复提交变更。
+    else this.refresh()
   }
 
   close(): void {
@@ -121,7 +143,12 @@ export class Village {
     if (this.game !== game) this.commit(game)
     if (!this.panel) return false
     const close = () => this.close()
-    if (this.collection && !this.pending && !this.error) {
+    if (this.collection && this.changeAction) {
+      const state = this.pending ? (enabled ? '等待同步…' : '保存中…') : '更改未确认'
+      this.panel.draw(view, this.collection, close, time, {
+        message: `${this.changeAction} · ${state}`, retry: this.pending ? undefined : this.retry,
+      })
+    } else if (this.collection && !this.pending && !this.error) {
       this.panel.draw(view, this.collection, close, time)
     } else {
       const center = view.width / 2
@@ -130,10 +157,7 @@ export class Village {
       view.text(this.pending ? '正在同步动物村…' : '未能同步动物村', center, middle - 52, 20)
       if (!this.pending) {
         view.text(this.error, center, middle - 16, 15, undefined, view.width - 48)
-        view.button('重新同步', center + 6, middle + 14, 136, 46, () => {
-          if (this.settlement?.status === 'failed') this.settlement.retry()
-          else this.refresh()
-        })
+        view.button('重新同步', center + 6, middle + 14, 136, 46, this.retry)
       }
       view.button('返回', center - 142, middle + 14, 136, 46, close, '#ffe6ad')
     }

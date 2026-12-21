@@ -48,7 +48,9 @@ function animal(view: View, exhibit: Exhibit, slot: Slot, center: number, feet: 
   })
 }
 
-export function drawResidents(view: View, area: Clearing, collection: Collection, choose?: Choose): void {
+export function drawResidents(
+  view: View, area: Clearing, collection: Collection, choose?: Choose, interactive = true,
+): void {
   const { top, bottom, time } = area
   const { display, forms, species } = collection
   const visitors = choose ? [...forms, ...species].filter(name => !display.includes(name)) : []
@@ -80,6 +82,6 @@ export function drawResidents(view: View, area: Clearing, collection: Collection
     const name = resident ? `居民 · ${resident}` : guest ? `访客 · ${guest}` : '空位'
     view.text(name, center, feet + 17, 14, undefined, 94)
     view.text(resident ? '查看 / 替换' : '＋ 邀请入住', center, feet + 35, 14, '#864221')
-    view.hit(center - 53, feet - size, 106, size + 51, () => choose(slot, guest))
+    if (interactive) view.hit(center - 53, feet - size, 106, size + 51, () => choose(slot, guest))
   })
 }

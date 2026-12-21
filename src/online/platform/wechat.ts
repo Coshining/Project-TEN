@@ -172,7 +172,7 @@ export function requestWechatName(choose: (name?: string) => void): () => void {
   try {
     if (typeof wx === 'undefined' || !wx.getUserProfile) finish()
     else wx.getUserProfile({
-      desc: '在挑战榜公开微信昵称，默认使用游戏称号',
+      desc: '仅在挑战榜和擂主名片公开微信昵称，不影响上榜或分享',
       success: finish, fail: () => finish(),
     })
   } catch {

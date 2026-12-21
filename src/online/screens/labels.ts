@@ -14,8 +14,14 @@ export function cardLines(card: Challenge): string[] {
   if (card.kind === 'rescue') {
     return [...lines, '重新分配好友的十只动物，挑战同一个首领。', '仅本地结算，不发材料、不计排名。']
   }
-  if (card.kind === 'blind') lines.push('用相同的十只动物组队，分配完再揭晓对手阵容。')
-  else lines.push(`擂主代表：${card.star.form ?? card.star.kind} · 守擂 ${card.defenses} 次`, roster(card.team))
+  if (card.kind === 'blind') {
+    lines.push('同样的十只动物，分配完成后同时开战，再揭晓双方阵容。')
+    lines.push('胜负按战斗结果，不发材料、不计排名。')
+  } else {
+    lines.push(`擂主代表：${card.star.form ?? card.star.kind} · 守擂 ${card.defenses} 次`, roster(card.team))
+    lines.push('攻方获胜即可接管好友擂台；失败或平局由原擂主守住。')
+    lines.push('好友擂台独立结算，不发材料、不计每日排名。')
+  }
   lines.push(duelRuleText)
   return lines
 }
@@ -29,7 +35,7 @@ export function scoreLine(score: Score): string {
 }
 
 export const outcomes: Record<Match['outcome'], string> = {
-  blind: blindTitle, captured: '攻擂成功，已接擂', defended: '擂主守擂成功',
+  blind: blindTitle, captured: '攻擂成功，已接管好友擂台', defended: '擂主守擂成功',
   draw: '平局，擂主不变', stale: '擂主已更换，本场仅作历史',
 }
 

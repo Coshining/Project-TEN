@@ -99,10 +99,10 @@ function challenges(view: View, pen: Brush, top: number, height: number, actions
     view.hit(center - 79, top, 158, height, run)
   }
   mode(95, calendar, '每日挑战', '同题比拼', sky, actions.daily)
-  mode(265, swords, '对战大厅', '世界榜与好友榜', leaf, actions.hall)
+  mode(265, swords, '挑战榜', '世界榜与好友榜', leaf, actions.hall)
 }
 
-function shortcuts(view: View, pen: Brush, top: number, height: number, actions: HomeActions): void {
+function shortcuts(view: View, pen: Brush, top: number, height: number, state: HomeState, actions: HomeActions): void {
   const middle = top + height / 2 - 3
   const center = view.width / 2
   const width = 336
@@ -116,7 +116,7 @@ function shortcuts(view: View, pen: Brush, top: number, height: number, actions:
     view.hit(horizontal - itemWidth / 2, top, itemWidth, height, run)
   }
   item(0, cottage, '动物村', actions.village)
-  item(1, trophy, '战绩', actions.history)
+  item(1, trophy, state.online ? '对战记录' : '最近冒险', actions.history)
   item(2, help, '玩法', actions.help)
   item(3, menu, '更多', actions.menu)
 }
@@ -148,6 +148,6 @@ export function drawHome(view: View, time: number, state: HomeState, actions: Ho
     adventure(view, pen, playTop, playHeight, state, actions)
     if (state.online) challenges(view, pen, modeTop, modeHeight, actions)
     else if (inventory) supplies(view, pen, rowTop + 17, inventory)
-    shortcuts(view, pen, dockTop, dockHeight, actions)
+    shortcuts(view, pen, dockTop, dockHeight, state, actions)
   })
 }

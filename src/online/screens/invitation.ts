@@ -6,7 +6,7 @@ import type { Challenge } from '../protocol.js'
 import { cardLines } from './labels.js'
 import { arenaCode, arenaRows, codeCard, sectionTitle } from '../share/card-art.js'
 
-const titles = { blind: '盲战邀请', arena: '公开擂台', rescue: '邀请好友破局' }
+const titles = { blind: '同题盲战邀请', arena: '好友攻擂邀请', rescue: '好友破局邀请' }
 
 export function showInvitation(
   modal: Modal, card: Challenge, runId: string, direct: boolean, current: () => boolean,
@@ -48,7 +48,7 @@ export function showInvitation(
         height: 42,
         draw(view, left, top, width) {
           view.panel(left, top + 2, width, 34, '#d9f0c4', 10)
-          view.text('通关队伍已上榜 · 取消分享不会撤榜', left + width / 2, top + 19, 13, '#216240', width - 16)
+          view.text('通关队伍已上榜 · 分享只用于邀请好友攻擂', left + width / 2, top + 19, 13, '#216240', width - 16)
         },
       })
       modal.showRows(titles.arena, rows, {
@@ -65,7 +65,7 @@ export function showInvitation(
     const rows: ModalRow[] = [{
       height: 36,
       draw(view: View, left: number, top: number, width: number) {
-        sectionTitle(view, card.kind === 'blind' ? '同题盲战邀请' : '好友破局邀请', left, top, width)
+      sectionTitle(view, card.kind === 'blind' ? '同题盲战邀请' : '好友破局邀请', left, top, width)
       },
     }]
     if (card.kind === 'blind') rows.push({
