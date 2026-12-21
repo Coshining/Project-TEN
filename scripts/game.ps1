@@ -19,18 +19,26 @@ function Get-CloudConfig {
     $settings = [PSCustomObject]@{
         WX_APPID = [string]$env:WX_APPID
         WX_ENV = [string]$env:WX_ENV
-        WX_FUNCTION = 'ten'
+        WX_FUNCTION = [string]$env:WX_FUNCTION
     }
-    if (-not $settings.WX_APPID -and -not $settings.WX_ENV -and (Test-Path -LiteralPath $path)) {
+    $hasIdentity = $settings.WX_APPID -and $settings.WX_ENV
+    if ((-not $hasIdentity -or -not $settings.WX_FUNCTION) -and (Test-Path -LiteralPath $path)) {
         try {
             $local = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
         } catch { throw '无法读取 config/wechat.local.json。' }
-        $settings.WX_APPID = [string]$local.WX_APPID
-        $settings.WX_ENV = [string]$local.WX_ENV
-        if ($local.WX_FUNCTION) { $settings.WX_FUNCTION = [string]$local.WX_FUNCTION }
-        if ($settings.WX_FUNCTION -cnotin @('ten', 'ten-dev')) { throw '本地 WX_FUNCTION 必须是 ten 或 ten-dev。' }
-        if (-not $settings.WX_APPID -or -not $settings.WX_ENV) { throw '本地云配置缺少 WX_APPID 或 WX_ENV。' }
+        $appMatches = -not $settings.WX_APPID -or $settings.WX_APPID -ceq [string]$local.WX_APPID
+        $envMatches = -not $settings.WX_ENV -or $settings.WX_ENV -ceq [string]$local.WX_ENV
+        if ($appMatches -and $envMatches) {
+            if (-not $settings.WX_APPID) { $settings.WX_APPID = [string]$local.WX_APPID }
+            if (-not $settings.WX_ENV) { $settings.WX_ENV = [string]$local.WX_ENV }
+            if (-not $settings.WX_FUNCTION) { $settings.WX_FUNCTION = [string]$local.WX_FUNCTION }
+            if (-not $settings.WX_APPID -or -not $settings.WX_ENV) { throw '本地云配置缺少 WX_APPID 或 WX_ENV。' }
+        } elseif (-not $hasIdentity) {
+            throw '当前身份与本地云配置不匹配，请同时指定 WX_APPID 和 WX_ENV。'
+        }
     }
+    if (-not $settings.WX_FUNCTION) { $settings.WX_FUNCTION = 'ten' }
+    if ($settings.WX_FUNCTION -cnotin @('ten', 'ten-dev')) { throw 'WX_FUNCTION 必须是 ten 或 ten-dev。' }
     if ($settings.WX_APPID -and $settings.WX_APPID -cnotmatch '^wx[0-9a-f]{16}$') {
         throw 'WX_APPID 格式错误，应为 wx 加 16 位小写十六进制字符。'
     }

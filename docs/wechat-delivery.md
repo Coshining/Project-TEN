@@ -22,12 +22,19 @@
 | 变量 | 客户端构建用途 |
 | --- | --- |
 | `WX_APPID` | 用已获授权的小游戏标识覆盖 `config/project.config.json` 中的默认值 |
-| `WX_ENV` | 指定该小游戏关联的云环境；留空时不启用云调用 |
+| `WX_ENV` | 指定该小游戏关联的云环境；合并配置后仍为空时不启用云调用 |
+| `WX_FUNCTION` | 指定云函数名，只允许 `ten` 或 `ten-dev`，区分大小写 |
 | `WX_AD_UNIT` | 指定激励视频广告位；留空时不启用真实视频 |
 
-要在本机持久化配置，首次同时设置 `WX_APPID` 和 `WX_ENV` 后运行 `.\scripts\game.ps1 build -SaveLocalCloud`。此命令只新建、不覆盖 `config/wechat.local.json`，该文件已被 Git 忽略，勿提交。测试时将文件内 `WX_FUNCTION` 设为 `ten-dev`，未指定时默认 `ten`。广告位不持久化。
+要在本机持久化配置，首次同时设置 `WX_APPID` 和 `WX_ENV` 后运行 `.\scripts\game.ps1 build -SaveLocalCloud`。测试时可同时设置 `WX_FUNCTION` 为 `ten-dev`。此命令只新建、不覆盖 `config/wechat.local.json`，该文件已被 Git 忽略，勿提交。广告位不持久化。
 
-只有在当前会话未设置 `WX_APPID` 和 `WX_ENV` 时，构建才会读取本机文件。若任一变量已设置，就使用会话配置并选择 `ten`。测试时在无这两个变量的新会话运行 `.\scripts\game.ps1 build`，再在开发者工具重新编译 `dist/`。如需离线构建，同时移开本机配置并清空两个变量。
+会话中显式设置的 `WX_FUNCTION` 优先。三项都已设置时，构建不读取本机文件；否则按以下规则补齐缺项：
+
+- 未指定 `WX_APPID` 和 `WX_ENV` 时，使用本机文件中的身份。只指定一项时，该项必须与文件一致，才能用文件补齐另一项；不一致则停止构建，提示同时指定两项。
+- 两项都已指定时，仅在两项都与文件一致时沿用文件中的函数名。任一项不匹配就忽略该文件。
+- 没有本机文件时，只使用会话配置。最终仍未指定函数名时默认使用 `ten`。
+
+更改配置后运行 `.\scripts\game.ps1 build`，再在开发者工具重新编译 `dist/`。如需离线构建，移开本机配置并清空 `WX_APPID`、`WX_ENV` 和 `WX_FUNCTION`。
 
 ## 二、部署测试云函数 `ten-dev`
 
