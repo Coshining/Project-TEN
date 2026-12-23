@@ -9,7 +9,7 @@ import type { Modal } from '../../ui/modal.js'
 import { call } from '../client.js'
 import { drawDuel } from '../duel.js'
 import type { Ticket } from '../platform/backup.js'
-import type { DailyResult, DuelResult } from '../protocol.js'
+import type { DailyBoard, DailyResult, DuelResult, Score } from '../protocol.js'
 import { outcome, roster, scoreLine } from './labels.js'
 import { showStandings } from './standings.js'
 
@@ -23,14 +23,38 @@ type Controls = {
   menu: () => void
 }
 
-async function submit(game: Game, ticket: Ticket): Promise<Result> {
+function scoreOf(battle: Battle): Score {
+  const last = battle.frames[battle.frames.length - 1]
+  const team = last.units.filter(unit => unit.side === 'ally' && !unit.summon)
+  return {
+    seconds: last.time,
+    hp: team.reduce((total, unit) => total + unit.hp, 0),
+    maxHp: team.reduce((total, unit) => total + unit.maxHp, 0),
+  }
+}
+
+type DailySubmitter = (game: Game) => Promise<DailyResult>
+
+function localDaily(game: Game, ticket: Extract<Ticket, { kind: 'daily' }>): DailyFinish {
+  const battle = simulate(game.team, 10, game.seed)
+  const board: DailyBoard = {
+    date: ticket.config.date, version: game.version, leaders: [], best: null,
+  }
+  return { cleared: false, score: scoreOf(battle), board, verdict: battle.result }
+}
+
+export async function submit(
+  game: Game, ticket: Ticket,
+  dailySubmit: DailySubmitter = current => call<'submitDaily'>({ action: 'submitDaily', game: current }),
+): Promise<Result> {
   if (ticket.kind === 'daily') {
-    const result = await call<'submitDaily'>({ action: 'submitDaily', game })
+    const battle = simulate(game.team, 10, game.seed)
+    if (battle.result !== '胜利') return localDaily(game, ticket)
+    const result = await dailySubmit(game)
     if (result.board.date !== ticket.config.date || result.board.version !== game.version) {
       throw new Error('榜单日期或版本与报名题目不一致。')
     }
-    const verdict = result.cleared ? '胜利' : simulate(game.team, 10, game.seed).result
-    return { ...result, verdict }
+    return { ...result, verdict: '胜利' }
   }
   const completed = settle(game, '十只分配完成，等待云端对战')
   const result = await call<'submitDuel'>({ action: 'submitDuel', game: completed })

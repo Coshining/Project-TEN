@@ -2,6 +2,9 @@ import { View } from '../src/ui/kit.js'
 import { Modal } from '../src/ui/modal.js'
 import { requestWechatName } from '../src/online/platform/wechat.js'
 import { ShareName } from '../src/online/platform/share-name.js'
+import { allocate, begin, settle } from '../src/game/rules.js'
+import { submit } from '../src/online/screens/finals.js'
+import type { DailyConfig, DailyResult } from '../src/online/protocol.js'
 
 type Point = { identifier: number; clientX: number; clientY: number }
 type Touch = { touches: Point[]; changedTouches: Point[] }
@@ -142,4 +145,38 @@ const skip = clickNameChoice(254, 497)
 check(!skip.reads.length && skip.shares === 1 && !modal.visible, '跳过应直接分享且不读昵称')
 const cancel = clickNameChoice(105, 497)
 check(!cancel.reads.length && !cancel.shares && !modal.visible, '取消不应触发分享或读取')
+
+function play(targets: number[]) {
+  let game = begin({ id: 'daily-check', seed: 2, startedAt: 1, start: '换十只' })
+  for (const target of targets) {
+    game = allocate(game, game.count, target)
+    if (game.phase === 'battle') game = settle(game, '')
+  }
+  return game
+}
+const ticket: DailyConfig = { date: '2026-12-23', version: '0.3.0', seed: 2, rule: '' }
 console.log('分享挑战昵称检查通过：首次授权、已授权确认、拒绝、取消及失败降级')
+
+async function checkDailySync(): Promise<void> {
+  let cloudCalls = 0
+  const failedDaily = await submit(play([0, 1, 1, 0, 1, 0, 6, 4, 4, 6]), { kind: 'daily', config: ticket }, async () => {
+    cloudCalls++
+    throw new Error('失败局不应请求云端')
+  })
+  check(cloudCalls === 0 && !failedDaily.cleared && failedDaily.board.best === null, '每日失败局不应同步云端或产生榜单记录')
+  const cloudResult: DailyResult = {
+    cleared: true, score: { seconds: 15, hp: 1, maxHp: 1 },
+    board: { date: ticket.date, version: ticket.version, leaders: [], best: null },
+  }
+  const wonDaily = await submit(play(Array<number>(10).fill(0)), { kind: 'daily', config: ticket }, async () => {
+    cloudCalls++
+    return cloudResult
+  })
+  check(cloudCalls === 1 && wonDaily.cleared, '每日通关局应同步云端')
+  console.log('每日挑战同步检查通过：失败本地结算，通关提交云端')
+}
+
+void checkDailySync().catch(error => {
+  console.error(error)
+  process.exitCode = 1
+})
