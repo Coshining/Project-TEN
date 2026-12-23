@@ -1,6 +1,7 @@
 import { View } from '../src/ui/kit.js'
 import { Modal } from '../src/ui/modal.js'
 import { requestWechatName } from '../src/online/platform/wechat.js'
+import { ShareName } from '../src/online/platform/share-name.js'
 
 type Point = { identifier: number; clientX: number; clientY: number }
 type Touch = { touches: Point[]; changedTouches: Point[] }
@@ -70,11 +71,9 @@ type Profile = { errMsg?: string; userInfo?: { nickName: string } }
 type Read = { success: (result: Profile) => void; fail: () => void; withCredentials: boolean }
 type Setting = { success: (result: { authSetting: { 'scope.userInfo': boolean } }) => void }
 
-function promptName(granted = false, privacy = true) {
-  const names: (string | undefined)[] = []
+function mockWechat(granted: boolean, privacy: boolean) {
   const reads: Read[] = []
   let tap: ((result: Profile) => void) | undefined
-  let publish: (() => void) | undefined
   Object.assign(globalThis, { wx: {
     requirePrivacyAuthorize({ success, fail }: { success: () => void; fail: () => void }) {
       if (privacy) success()
@@ -84,14 +83,21 @@ function promptName(granted = false, privacy = true) {
     createUserInfoButton: () => ({ onTap(listener: (result: Profile) => void) { tap = listener } }),
     getUserInfo(options: Read) { reads.push(options) },
   } })
-  const cancel = requestWechatName(name => names.push(name), read => { publish = read })
-  check(!reads.length, '玩家确认公开前不应读取昵称')
-  return { tap, publish, cancel, names, reads }
+  return { reads, get tap() { return tap } }
 }
 
-for (const nickName of ['', '微信用户', 'WeChat User']) {
+function promptName(granted = false, privacy = true) {
+  const names: (string | undefined)[] = []
+  let publish: (() => void) | undefined
+  const wx = mockWechat(granted, privacy)
+  const cancel = requestWechatName(name => names.push(name), read => { publish = read })
+  check(!wx.reads.length, '玩家确认公开前不应读取昵称')
+  return { ...wx, publish, cancel, names }
+}
+
+for (const nickName of [undefined, '', '微信用户', 'WeChat User']) {
   const first = promptName()
-  first.tap?.({ errMsg: 'getUserInfo:ok', userInfo: { nickName } })
+  first.tap?.({ errMsg: 'getUserInfo:ok', userInfo: nickName === undefined ? undefined : { nickName } })
   check(first.reads.length === 1, '分享挑战：原生按钮授权成功后未通过 wx.getUserInfo 读取昵称')
   check(!first.reads[0].withCredentials, '昵称读取不应请求登录态')
   first.reads[0].success({ userInfo: { nickName: ' 测试昵称 ' } })
@@ -117,4 +123,23 @@ const failed = promptName(true)
 failed.publish?.()
 failed.reads[0].fail()
 check(failed.names.length === 1 && !failed.names[0], '获取失败不应阻止分享')
+
+function clickNameChoice(x: number, y: number) {
+  const { reads } = mockWechat(true, true)
+  let shares = 0
+  new ShareName().start(modal, () => true, () => { shares++ })
+  draw()
+  check(!reads.length && !shares && modal.visible, '已授权时仍需等待玩家选择是否公开')
+  touch('start', x, y)
+  touch('end', x, y)
+  return { reads, get shares() { return shares } }
+}
+const publish = clickNameChoice(180, 370)
+check(publish.reads.length === 1 && !publish.shares, '点击允许公开应先读取昵称')
+publish.reads[0].fail()
+check(publish.shares === 1 && !modal.visible, '读取失败仍应完成本次分享')
+const skip = clickNameChoice(254, 497)
+check(!skip.reads.length && skip.shares === 1 && !modal.visible, '跳过应直接分享且不读昵称')
+const cancel = clickNameChoice(105, 497)
+check(!cancel.reads.length && !cancel.shares && !modal.visible, '取消不应触发分享或读取')
 console.log('分享挑战昵称检查通过：首次授权、已授权确认、拒绝、取消及失败降级')

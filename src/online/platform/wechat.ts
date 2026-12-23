@@ -28,6 +28,11 @@ declare const wx: {
   shareAppMessage?(card: { title: string; query: string; imageUrl: string; fail: () => void }): void | Promise<void>
   getClipboardData?(options: ClipboardCallbacks): ClipboardTask
   setClipboardData?(options: ClipboardCallbacks & { data: string }): ClipboardTask
+  requirePrivacyAuthorize?(options: { success: () => void; fail: () => void }): void
+  getSetting?(options: {
+    success: (result: { authSetting?: { 'scope.userInfo'?: boolean } }) => void
+    fail: () => void
+  }): void
   createUserInfoButton?(options: {
     type: 'text'
     text: string
@@ -42,11 +47,13 @@ declare const wx: {
       color: string
       textAlign: 'center'
       fontSize: number
+      lineHeight: number
       borderRadius: number
     }
   }): UserInfoButton
-  getUserProfile?(options: {
-    desc: string
+  getUserInfo?(options: {
+    lang: 'zh_CN'
+    withCredentials: false
     success: (result: UserProfileResult) => void
     fail: () => void
   }): void
@@ -130,9 +137,13 @@ export function copyCode(code: string): Promise<void> {
   return task
 }
 
-export function requestWechatName(choose: (name?: string) => void): () => void {
+export const publishNameLabel = '允许在挑战榜公开微信昵称'
+
+export function requestWechatName(choose: (name?: string) => void, offer: (read: () => void) => void): () => void {
   let button: UserInfoButton | undefined
   let active = true
+  let reading = false
+  let timeout: ReturnType<typeof setTimeout> | undefined
   function destroy(): void {
     const current = button
     button = undefined
@@ -141,43 +152,75 @@ export function requestWechatName(choose: (name?: string) => void): () => void {
   }
   function cancel(): void {
     active = false
+    clearTimeout(timeout)
     destroy()
   }
-  function finish(result?: UserProfileResult): void {
+  function finish(name?: string): void {
     if (!active) return
     cancel()
-    const denied = result?.errMsg && !/:ok\b/i.test(result.errMsg)
-    choose(denied ? undefined : nickname(result?.userInfo?.nickName))
+    choose(name)
   }
-  if (typeof wx !== 'undefined' && wx.createUserInfoButton) {
+  const skip = () => finish()
+  function read(): void {
+    if (!active || reading) return
+    reading = true
+    destroy()
     try {
+      if (!wx.getUserInfo) return skip()
+      timeout = setTimeout(skip, 6000)
+      wx.getUserInfo({
+        lang: 'zh_CN', withCredentials: false,
+        success: result => finish(nickname(result?.userInfo?.nickName)), fail: skip,
+      })
+    } catch { skip() }
+  }
+  function onTap(result: UserProfileResult): void {
+    if (!active || reading) return
+    const granted = /:ok\b/i.test(result?.errMsg ?? '')
+    if (result?.errMsg && !granted) return skip()
+    const name = nickname(result?.userInfo?.nickName)
+    if (name || !granted) return finish(name)
+    read()
+  }
+  function showButton(): void {
+    if (!active || button || reading) return
+    try {
+      if (!wx.createUserInfoButton) return skip()
       const size = wx.getWindowInfo?.() ?? wx.getSystemInfoSync?.()
       const safeTop = Math.max(size?.safeArea?.top ?? 0, wx.getMenuButtonBoundingClientRect?.().bottom ?? 0)
       const safeBottom = size?.safeArea?.bottom ?? size?.windowHeight ?? 640
       const left = Math.max(0, Math.round(((size?.windowWidth ?? 360) - 216) / 2))
       const top = Math.max(0, Math.round((safeTop + safeBottom) / 2) - 24)
       button = wx.createUserInfoButton({
-        type: 'text', text: '允许在挑战榜公开微信昵称', lang: 'zh_CN', withCredentials: false,
+        type: 'text', text: publishNameLabel, lang: 'zh_CN', withCredentials: false,
         style: {
-          left, top, width: 216, height: 48,
+          left, top, width: 216, height: 48, lineHeight: 48,
           backgroundColor: '#ffcf42', color: '#65351b', textAlign: 'center', fontSize: 16, borderRadius: 24,
         },
       })
-      button.onTap(finish)
-      return cancel
-    } catch {
-      destroy()
-    }
+      button.onTap(onTap)
+    } catch { skip() }
+  }
+  function checkSetting(): void {
+    if (!active) return
+    try {
+      if (!wx.getSetting) return showButton()
+      wx.getSetting({
+        success(result) {
+          if (!active) return
+          // 微信授权不等于同意在挑战榜公开昵称。
+          if (result?.authSetting?.['scope.userInfo'] === true && wx.getUserInfo) offer(read)
+          else showButton()
+        },
+        fail: showButton,
+      })
+    } catch { showButton() }
   }
   try {
-    if (typeof wx === 'undefined' || !wx.getUserProfile) finish()
-    else wx.getUserProfile({
-      desc: '在挑战榜公开微信昵称，默认使用游戏称号',
-      success: finish, fail: () => finish(),
-    })
-  } catch {
-    finish()
-  }
+    if (typeof wx === 'undefined') skip()
+    else if (wx.requirePrivacyAuthorize) wx.requirePrivacyAuthorize({ success: checkSetting, fail: skip })
+    else checkSetting()
+  } catch { skip() }
   return cancel
 }
 

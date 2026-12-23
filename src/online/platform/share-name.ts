@@ -1,6 +1,6 @@
 import type { Modal } from '../../ui/modal.js'
 import { call } from '../client.js'
-import { requestWechatName } from './wechat.js'
+import { publishNameLabel, requestWechatName } from './wechat.js'
 
 export class ShareName {
   private resolved = false
@@ -21,6 +21,7 @@ export class ShareName {
     if (this.resolved) return share()
 
     let dispose: (() => void) | undefined
+    let publish: (() => void) | undefined
     let saving = false
     modal.showRows('挑战榜名称', [{
       height: 146,
@@ -31,15 +32,16 @@ export class ShareName {
           view.text('关闭可取消本次分享', center, top + 92, 15, '#216240', width)
           return
         }
-        view.text('未授权时默认展示游戏称号', center, top + 102, 15, undefined, width)
-        view.text('已有昵称会保留', center, top + 127, 14, '#216240', width)
+        if (publish) view.button(publishNameLabel, center - 108, top + 22, 216, 48, publish)
+        view.text('昵称将显示在挑战榜和擂主名片上', center, top + 102, 15, undefined, width)
+        view.text('跳过会保留已有昵称，没有昵称则使用游戏称号', center, top + 127, 14, '#216240', width)
       },
     }, {
       height: 54,
       draw: (view, left, top, width) => {
         const span = (width - 12) / 2
         view.button('取消分享', left, top + 5, saving ? width : span, 44, () => this.cancel(), '#ffe6ad')
-        if (!saving) view.button('使用游戏称号', left + span + 12, top + 5, span, 44, () => void choose())
+        if (!saving) view.button('跳过并分享', left + span + 12, top + 5, span, 44, () => void choose())
       },
     }])
     const active = modal.currentPage()
@@ -62,6 +64,6 @@ export class ShareName {
       share()
     }
     this.pending = request
-    dispose = requestWechatName(name => void choose(name))
+    dispose = requestWechatName(name => void choose(name), read => { publish = read })
   }
 }
