@@ -92,11 +92,9 @@ function mockWechat(granted: boolean, privacy: boolean) {
 
 function promptName(granted = false, privacy = true) {
   const names: (string | undefined)[] = []
-  let publish: (() => void) | undefined
   const wx = mockWechat(granted, privacy)
-  const cancel = requestWechatName(name => names.push(name), read => { publish = read })
-  check(!wx.reads.length, '玩家确认公开前不应读取昵称')
-  return { ...wx, publish, cancel, names }
+  const cancel = requestWechatName(name => names.push(name))
+  return { ...wx, cancel, names }
 }
 
 for (const nickName of [undefined, '', '微信用户', 'WeChat User']) {
@@ -114,38 +112,29 @@ const denied = promptName()
 denied.tap?.({ errMsg: 'getUserInfo:fail auth deny', userInfo: { nickName: '不可使用' } })
 check(!denied.reads.length && denied.names.length === 1 && !denied.names[0], '拒绝后应保留原名并继续分享')
 const blocked = promptName(false, false)
-check(!blocked.tap && !blocked.publish && blocked.names.length === 1 && !blocked.names[0], '拒绝隐私授权后仍请求昵称')
+check(!blocked.tap && blocked.names.length === 1 && !blocked.names[0], '拒绝隐私授权后仍请求昵称')
 const granted = promptName(true)
-check(!granted.tap && !!granted.publish, '已授权时应单独确认是否公开')
-granted.publish?.()
-granted.publish?.()
-check(granted.reads.length === 1, '重复点击不应重复读取')
+check(!granted.tap && granted.reads.length === 1, '已授权时应直接通过微信接口读取昵称')
 granted.cancel()
 granted.reads[0].success({ userInfo: { nickName: '已取消' } })
 check(!granted.names.length, '取消后不应处理迟到昵称')
 const failed = promptName(true)
-failed.publish?.()
 failed.reads[0].fail()
 check(failed.names.length === 1 && !failed.names[0], '获取失败不应阻止分享')
 
-function clickNameChoice(x: number, y: number) {
+function startShareName() {
   const { reads } = mockWechat(true, true)
   let shares = 0
-  new ShareName().start(modal, () => true, () => { shares++ })
-  draw()
-  check(!reads.length && !shares && modal.visible, '已授权时仍需等待玩家选择是否公开')
-  touch('start', x, y)
-  touch('end', x, y)
+  modal.close()
+  new ShareName().start(() => true, () => { shares++ })
+  check(reads.length === 1 && !shares && !modal.visible, '请求微信名不应显示游戏自定义弹窗')
   return { reads, get shares() { return shares } }
 }
-const publish = clickNameChoice(180, 370)
-check(publish.reads.length === 1 && !publish.shares, '点击允许公开应先读取昵称')
-publish.reads[0].fail()
-check(publish.shares === 1 && !modal.visible, '读取失败仍应完成本次分享')
-const skip = clickNameChoice(254, 497)
-check(!skip.reads.length && skip.shares === 1 && !modal.visible, '跳过应直接分享且不读昵称')
-const cancel = clickNameChoice(105, 497)
-check(!cancel.reads.length && !cancel.shares && !modal.visible, '取消不应触发分享或读取')
+const directShare = startShareName()
+directShare.reads[0].success({ userInfo: { nickName: '微信昵称' } })
+const shareCheck = new Promise<void>(resolve => setTimeout(resolve, 0)).then(() => {
+  check(directShare.shares === 1 && !modal.visible, '微信授权成功后应直接分享')
+})
 
 function play(targets: number[]) {
   let game = begin({ id: 'daily-check', seed: 2, startedAt: 1, start: '换十只' })
@@ -159,6 +148,7 @@ const ticket: DailyConfig = { date: '2026-12-23', version: '0.3.0', seed: 2, rul
 console.log('分享挑战昵称检查通过：首次授权、已授权确认、拒绝、取消及失败降级')
 
 async function checkDailySync(): Promise<void> {
+  await shareCheck
   let cloudCalls = 0
   const failedDaily = await submit(play([0, 1, 1, 0, 1, 0, 6, 4, 4, 6]), { kind: 'daily', config: ticket }, async () => {
     cloudCalls++

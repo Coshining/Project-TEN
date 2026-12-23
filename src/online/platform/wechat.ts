@@ -139,7 +139,7 @@ export function copyCode(code: string): Promise<void> {
 
 export const publishNameLabel = '允许在挑战榜公开微信昵称'
 
-export function requestWechatName(choose: (name?: string) => void, offer: (read: () => void) => void): () => void {
+export function requestWechatName(choose: (name?: string) => void): () => void {
   let button: UserInfoButton | undefined
   let active = true
   let reading = false
@@ -208,8 +208,7 @@ export function requestWechatName(choose: (name?: string) => void, offer: (read:
       wx.getSetting({
         success(result) {
           if (!active) return
-          // 微信授权不等于同意在挑战榜公开昵称。
-          if (result?.authSetting?.['scope.userInfo'] === true && wx.getUserInfo) offer(read)
+          if (result?.authSetting?.['scope.userInfo'] === true && wx.getUserInfo) read()
           else showButton()
         },
         fail: showButton,

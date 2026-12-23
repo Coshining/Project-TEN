@@ -157,7 +157,7 @@ export class Online {
       this.lobby.shareResult(game, kind)
       return
     }
-    this.shareName.start(this.modal,
+    this.shareName.start(
       () => this.session.game === game && this.session.phase === 'result' && !this.competitive && !this.replaying,
       () => this.lobby.shareResult(game, kind))
   }
