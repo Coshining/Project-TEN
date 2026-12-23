@@ -91,7 +91,7 @@ export async function submitDaily(store: Store, input: Game) {
   const score = measure(battle)
   const cleared = battle.result === '胜利'
   const progress = cleared ? await recordBest(store, config.date, score, game) : undefined
-  if (!binding.game) await store.write('run', key, { ...binding, game })
+  if (cleared && !binding.game) await store.write('run', key, { ...binding, game })
   return { date: config.date, cleared, score, progress }
 }
 
