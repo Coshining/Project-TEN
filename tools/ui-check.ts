@@ -1,5 +1,6 @@
 import { View } from '../src/ui/kit.js'
 import { Modal } from '../src/ui/modal.js'
+import { requestWechatName } from '../src/online/platform/wechat.js'
 
 type Point = { identifier: number; clientX: number; clientY: number }
 type Touch = { touches: Point[]; changedTouches: Point[] }
@@ -64,3 +65,56 @@ touch('start', 180, 686)
 touch('end', 180, 686)
 check(action === 1, '固定按钮不可点击')
 console.log('界面交互检查通过，跨帧滚动、轻点、固定操作均有效')
+
+type Profile = { errMsg?: string; userInfo?: { nickName: string } }
+type Read = { success: (result: Profile) => void; fail: () => void; withCredentials: boolean }
+type Setting = { success: (result: { authSetting: { 'scope.userInfo': boolean } }) => void }
+
+function promptName(granted = false, privacy = true) {
+  const names: (string | undefined)[] = []
+  const reads: Read[] = []
+  let tap: ((result: Profile) => void) | undefined
+  let publish: (() => void) | undefined
+  Object.assign(globalThis, { wx: {
+    requirePrivacyAuthorize({ success, fail }: { success: () => void; fail: () => void }) {
+      if (privacy) success()
+      else fail()
+    },
+    getSetting({ success }: Setting) { success({ authSetting: { 'scope.userInfo': granted } }) },
+    createUserInfoButton: () => ({ onTap(listener: (result: Profile) => void) { tap = listener } }),
+    getUserInfo(options: Read) { reads.push(options) },
+  } })
+  const cancel = requestWechatName(name => names.push(name), read => { publish = read })
+  check(!reads.length, '玩家确认公开前不应读取昵称')
+  return { tap, publish, cancel, names, reads }
+}
+
+for (const nickName of ['', '微信用户', 'WeChat User']) {
+  const first = promptName()
+  first.tap?.({ errMsg: 'getUserInfo:ok', userInfo: { nickName } })
+  check(first.reads.length === 1, '分享挑战：原生按钮授权成功后未通过 wx.getUserInfo 读取昵称')
+  check(!first.reads[0].withCredentials, '昵称读取不应请求登录态')
+  first.reads[0].success({ userInfo: { nickName: ' 测试昵称 ' } })
+  check(first.names.length === 1 && first.names[0] === '测试昵称', '未使用有效微信昵称')
+}
+const direct = promptName()
+direct.tap?.({ userInfo: { nickName: '按钮昵称' } })
+check(direct.names[0] === '按钮昵称' && !direct.reads.length, '按钮已返回昵称时无需重复读取')
+const denied = promptName()
+denied.tap?.({ errMsg: 'getUserInfo:fail auth deny', userInfo: { nickName: '不可使用' } })
+check(!denied.reads.length && denied.names.length === 1 && !denied.names[0], '拒绝后应保留原名并继续分享')
+const blocked = promptName(false, false)
+check(!blocked.tap && !blocked.publish && blocked.names.length === 1 && !blocked.names[0], '拒绝隐私授权后仍请求昵称')
+const granted = promptName(true)
+check(!granted.tap && !!granted.publish, '已授权时应单独确认是否公开')
+granted.publish?.()
+granted.publish?.()
+check(granted.reads.length === 1, '重复点击不应重复读取')
+granted.cancel()
+granted.reads[0].success({ userInfo: { nickName: '已取消' } })
+check(!granted.names.length, '取消后不应处理迟到昵称')
+const failed = promptName(true)
+failed.publish?.()
+failed.reads[0].fail()
+check(failed.names.length === 1 && !failed.names[0], '获取失败不应阻止分享')
+console.log('分享挑战昵称检查通过：首次授权、已授权确认、拒绝、取消及失败降级')
