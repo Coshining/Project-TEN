@@ -14,6 +14,11 @@ type Cast = { actor: Actor; pose: Pose }
 type Encounter = DuelResult | VictoryResult
 const formations = new WeakMap<Encounter, Record<Side, Formation>>()
 
+export function duelScreenSide(role: DuelResult['role'] | undefined, side: Side): 'top' | 'bottom' {
+  const mine = role === 'defender' ? 'enemy' : 'ally'
+  return side === mine ? 'bottom' : 'top'
+}
+
 function formation(frames: Frame[], side: Side, members: Member[]): Formation {
   const owners = new Map<number, Member>()
   const slots = new Map<number, number>()
@@ -102,7 +107,8 @@ function deploy(view: View, result: Encounter, frame: Frame, age: number, still:
     const pitch = Math.min(128, (view.width - 14) / Math.min(capacity, 5))
     const centerX = view.width / 2 + (slot % 5 - (columns - 1) / 2) * pitch
     const distance = (rows[unit.side] - row - 0.5) * rowHeight
-    const centerY = (unit.side === 'ally' ? bottom - distance : top + distance) - 5
+    const centerY = (duelScreenSide('role' in result ? result.role : undefined, unit.side) === 'bottom'
+      ? bottom - distance : top + distance) - 5
     const size = Math.max(12, Math.min(108, rowHeight - 36, pitch * 0.81))
     const home = { centerX, centerY, size }
     const pose: Pose = { ...home, home, age, still, opacity: 1, stretch: 1, tilt: 0 }
@@ -110,6 +116,23 @@ function deploy(view: View, result: Encounter, frame: Frame, age: number, still:
     cast.set(unit.id, { actor, pose })
   }
   return cast
+}
+
+function divider(view: View, top: number, bottom: number): void {
+  const middle = (top + bottom) / 2
+  const { ctx, width } = view
+  ctx.save()
+  ctx.strokeStyle = '#b77b45'
+  ctx.lineWidth = 2
+  ctx.setLineDash([8, 7])
+  ctx.beginPath()
+  ctx.moveTo(14, middle)
+  ctx.lineTo(width - 14, middle)
+  ctx.stroke()
+  ctx.setLineDash([])
+  view.text('对手', 34, middle - 13, 12, '#903915', 40)
+  view.text('我方', width - 34, middle + 13, 12, '#176240', 40)
+  ctx.restore()
 }
 
 function pulse(time: number, length: number): number {
@@ -172,7 +195,7 @@ function sprite(view: View, { actor, pose }: Cast): void {
   ctx.restore()
 }
 
-function status(view: View, { actor, pose }: Cast): void {
+function status(view: View, result: Encounter, { actor, pose }: Cast): void {
   const { unit, damage, blocked } = actor
   const { centerX, centerY, size } = pose.home
   const { ctx } = view
@@ -181,7 +204,8 @@ function status(view: View, { actor, pose }: Cast): void {
   if (unit.hp) {
     ctx.fillStyle = '#48291c'
     ctx.fillRect(centerX - width / 2, top, width, 7)
-    ctx.fillStyle = unit.side === 'ally' ? '#60e184' : '#ff7357'
+    ctx.fillStyle = duelScreenSide('role' in result ? result.role : undefined, unit.side) === 'bottom'
+      ? '#60e184' : '#ff7357'
     ctx.fillRect(centerX - width / 2 + 1.5, top + 1.5, (width - 3) * unit.hp / unit.maxHp, 4)
     const name = unit.summon ?? unit.name.replace(/^敌方/, '')
     const badges = [unit.shield ? `盾${unit.shield}` : '', unit.rage ? `怒${unit.rage}` : ''].filter(Boolean)
@@ -241,7 +265,8 @@ export function drawDuel(view: View, result: Encounter, elapsedMs: number, reduc
       animate(entry, cast)
       sprite(view, entry)
     }
-    for (const entry of cast.values()) status(view, entry)
+    for (const entry of cast.values()) status(view, result, entry)
+    divider(view, top, view.bottom - 68)
     score(view, result, frame, elapsed)
   } finally {
     ctx.restore()
