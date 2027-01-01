@@ -5,7 +5,9 @@ import { playerName } from './name.js'
 import type { VictoryBoard, VictoryEntry, VictoryResult } from './protocol.js'
 
 export type Tab = 'world' | 'wechat' | 'friends'
-const tabs: Tab[] = ['world', 'wechat', 'friends']
+// 微信同玩好友榜依赖 MP「游戏互动信息」能力，能力开通后改为 true 即可恢复。
+const wechatFriendsEnabled = false
+const tabs: Tab[] = wechatFriendsEnabled ? ['world', 'wechat', 'friends'] : ['world', 'friends']
 export const tabNames: Record<Tab, string> = { world: '世界榜', wechat: '微信好友', friends: '擂友' }
 const hints: Record<Tab, string> = {
   world: '普通冒险通关自动上榜，点击擂主查看阵容',
