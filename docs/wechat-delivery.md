@@ -57,6 +57,7 @@
 - 通关结算点「分享挑战」后，首次在游戏弹窗内说明公开昵称的用途。未授权时微信点击区仅限弹窗内的「授权昵称」，关闭或切换弹窗后立即移除；已授权时点击该项直接读取昵称。「暂不授权」和微信拒绝都不提交昵称，仍可分享。检查结算页和公开擂台没有独立悬浮按钮。
 - 授权成功后由 `victoryName` 保存昵称。核对世界榜、微信好友榜、擂友榜、擂主详情和「擂友码」下的「我的专属擂友码」名片。优先显示已保存的有效昵称，无可用昵称时使用按擂友码生成的游戏称号。「微信用户」和 `WeChat User` 不算有效昵称。
 - 微信好友页另行申请同玩互动授权，不在启动时申请。使用支持 [wx.getRelationFriendList](https://developers.weixin.qq.com/minigame/dev/api/open-api/data/wx.getRelationFriendList.html) 的基础库（3.16.2 起）。两名已有同玩互动关系的用户通关后，核对授权方可查看对方阵容并挑战。拒绝或版本过低时仍可看世界榜或使用擂友码。
+- 微信同玩好友依赖 MP 后台「游戏能力地图 → 社交能力 → 游戏互动信息」。能力未开通时 `wx.getRelationFriendList` 返回 `1423001`，与隐私授权、登录态、云开发无关；开通后需重新进入游戏验证。
 - 云函数用 [getOpenData](https://developers.weixin.qq.com/minigame/dev/wxcloud/reference-sdk-api/open/Cloud.getOpenData.html) 匹配同玩好友的公开阵容，不保存好友列表。公开返回、名片、分享图片和链接均不含 `openid`。分享链接只带 `challengeId`，邀请短码和擂友码用途不同。
 
 ### 对战记录与回放

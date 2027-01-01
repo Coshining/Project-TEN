@@ -65,6 +65,13 @@ async function checkPrivacyFailures(): Promise<void> {
   }
 }
 
+async function checkDisabled(): Promise<void> {
+  install(({ success }) => success(), ({ fail }) => fail({
+    errno: 1423001, errMsg: 'getRelationFriendList:fail',
+  }))
+  await assert.rejects(loadWechatBoard(), /游戏互动信息.*未开通/)
+}
+
 async function checkCompatibility(): Promise<void> {
   let prompts = 0
   const authorize = ({ success }: Privacy) => { prompts++; success() }
@@ -85,6 +92,7 @@ export async function checkWechatFriends(): Promise<void> {
     await assert.rejects(loadWechatBoard(), /未授权游戏互动信息.*设置/)
     await checkCompatibility()
     await checkDesktop()
+    await checkDisabled()
     console.log('微信好友榜检查通过：隐私授权顺序、两阶段隐私失败、同玩拒绝与版本兼容')
   } finally {
     if (original) Object.defineProperty(globalThis, 'wx', original)

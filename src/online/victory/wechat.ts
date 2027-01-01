@@ -19,6 +19,7 @@ declare const wx: {
 
 const unsupported = '当前微信不支持同玩互动好友，请更新微信后重试。'
 const unavailable = '暂时无法获取同玩互动好友，请稍后重试。'
+const notEnabled = '小游戏「游戏互动信息」能力未开通，请联系开发者。'
 
 function ensureSession(): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -65,10 +66,12 @@ async function friendCloudID(): Promise<string> {
       const denied = String(code) === '-12006' || /deny|denied|cancel|拒绝|取消/i.test(message)
       const missing = /not support|not implement|unsupported|not available|不支持/i.test(message)
       const login = /session|login|登录/i.test(message)
+      const disabled = String(code) === '1423001'
       console.warn('[ten:friends] getRelationFriendList', code ?? 'unknown',
-        privacy ? 'privacy' : denied ? 'denied' : missing ? 'unsupported' : login ? 'login' : 'failed')
+        privacy ? 'privacy' : denied ? 'denied' : disabled ? 'not-enabled' : missing ? 'unsupported' : login ? 'login' : 'failed')
       if (privacy) return reject(privacy)
       if (denied) return reject(new Error('未授权游戏互动信息。可点「设置」开启授权后重试。'))
+      if (disabled) return reject(new Error(notEnabled))
       if (missing) return reject(new Error(unsupported))
       if (login) return reject(new Error('微信登录状态异常，请重新进入游戏。'))
       reject(new Error(`微信未能读取同玩好友${code ? `（${code}）` : ''}，请稍后重试。`))
