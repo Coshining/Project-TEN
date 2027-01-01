@@ -58,6 +58,9 @@ function resultMenu(): EndMenu {
   const menu: EndMenu = { settlement: village.settlementFor(game) }
   if (cloudEnabled) {
     menu.share = () => online.shareResult()
+    menu.shareSetup = () => online.prepareShareResult()
+    menu.shareNative = () => online.shareNameWaiting()
+    menu.shareLayout = rect => online.layoutShareButton(rect)
     if (won) menu.board = () => online.victoryBoard()
   }
   menu.party = party.phase ? { label: '已有狂欢', run: existingParty } : ads.update(game, won, village.ready(game))

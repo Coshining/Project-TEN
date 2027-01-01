@@ -5,9 +5,13 @@ import type { Modal } from '../modal.js'
 import { showReports, title } from './reports.js'
 import { drawSummary, drawTeam } from './team.js'
 
-type Action = { label: string; run: () => void }
+type Rect = { left: number; top: number; width: number; height: number }
+type Action = { label: string; run: () => void; native?: boolean }
 export type EndMenu = {
   share?: () => void
+  shareSetup?: () => void
+  shareNative?: () => boolean
+  shareLayout?: (rect: Rect) => void
   board?: () => void
   party?: Action
   settlement?: Settlement
@@ -66,7 +70,10 @@ export class EndScreen {
     const height = view.bottom - view.top < 590 ? 46 : 52
     const controls = view.bottom - height - 10
     const shortcuts: Action[] = []
-    if (won && menu.share) shortcuts.push({ label: '分享挑战', run: menu.share })
+    if (won && menu.share) {
+      menu.shareSetup?.()
+      shortcuts.push({ label: '分享挑战', run: menu.share, native: menu.shareNative?.() ?? false })
+    }
     if (won && menu.board) shortcuts.push({ label: '挑战榜', run: menu.board })
     if (menu.party) shortcuts.push(menu.party)
     const first = shortcuts.length ? controls - height - 8 : controls
@@ -86,7 +93,12 @@ export class EndScreen {
     shortcuts.forEach((action, index) => {
       const width = (inner + gap) / shortcuts.length - gap
       const color = action === menu.party ? '#ffd59b' : '#b6edda'
-      view.button(action.label, 12 + index * (width + gap), first, width, height, action.run, color)
+      const left = 12 + index * (width + gap)
+      if (action.native) {
+        menu.shareLayout?.(view.screenRect(left, first, width, height))
+      } else {
+        view.button(action.label, left, first, width, height, action.run, color)
+      }
     })
 
     let left = 12

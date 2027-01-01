@@ -8,7 +8,7 @@ import { enabled } from './client.js'
 import { preserve, readEntry, type Entry, type Ticket } from './platform/backup.js'
 import { ShareName } from './platform/share-name.js'
 import { CloudProgress } from './platform/sync.js'
-import { invitations, onBackground } from './platform/wechat.js'
+import { invitations, onBackground, type NameButtonRect } from './platform/wechat.js'
 import { DuelPlayback } from './playback.js'
 import type { DuelResult, VictoryResult } from './protocol.js'
 import { Finals } from './screens/finals.js'
@@ -147,19 +147,37 @@ export class Online {
     })
   }
 
-  public shareResult(): void {
+  private shareTarget(): { game: Game; kind: 'arena' | 'rescue' } | undefined {
     if (!this.available() || this.competitive || this.replaying) return
     const { game, history, phase } = this.session
     const final = history[history.length - 1]
     if (phase !== 'result' || game.count !== 10 || final?.stage !== 10) return
     const kind = final.battle.result === '胜利' ? 'arena' : 'rescue'
-    if (kind !== 'arena') {
-      this.lobby.shareResult(game, kind)
-      return
-    }
-    this.shareName.start(
-      () => this.session.game === game && this.session.phase === 'result' && !this.competitive && !this.replaying,
-      () => this.lobby.shareResult(game, kind))
+    return { game, kind }
+  }
+
+  public prepareShareResult(): void {
+    const target = this.shareTarget()
+    if (!target || target.kind !== 'arena') return
+    this.shareName.prepare(
+      () => this.session.game === target.game && this.session.phase === 'result' &&
+        !this.competitive && !this.replaying && !this.modal.visible,
+      () => this.lobby.shareResult(target.game, 'arena'))
+  }
+
+  public shareResult(): void {
+    const target = this.shareTarget()
+    if (!target) return
+    if (target.kind !== 'arena') return this.lobby.shareResult(target.game, 'rescue')
+    this.shareName.fire(() => this.lobby.shareResult(target.game, 'arena'))
+  }
+
+  public shareNameWaiting(): boolean {
+    return this.shareName.waiting
+  }
+
+  public layoutShareButton(rect: NameButtonRect): void {
+    this.shareName.position(rect)
   }
 
   menu(): void {

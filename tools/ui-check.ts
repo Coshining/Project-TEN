@@ -1,7 +1,7 @@
 import { View } from '../src/ui/kit.js'
 import { Modal } from '../src/ui/modal.js'
-import { requestWechatName } from '../src/online/platform/wechat.js'
 import { ShareName } from '../src/online/platform/share-name.js'
+import { checkWechatFriends } from './wechat-friends.js'
 import { allocate, begin, settle } from '../src/game/rules.js'
 import { submit } from '../src/online/screens/finals.js'
 import { duelScreenSide } from '../src/online/duel.js'
@@ -73,68 +73,82 @@ console.log('界面交互检查通过，跨帧滚动、轻点、固定操作均�
 
 type Profile = { errMsg?: string; userInfo?: { nickName: string } }
 type Read = { success: (result: Profile) => void; fail: () => void; withCredentials: boolean }
-type Setting = { success: (result: { authSetting: { 'scope.userInfo': boolean } }) => void }
 
-function mockWechat(granted: boolean, privacy: boolean) {
+function mockNameWechat(buttonAvailable = true) {
   const reads: Read[] = []
   let tap: ((result: Profile) => void) | undefined
   Object.assign(globalThis, { wx: {
-    requirePrivacyAuthorize({ success, fail }: { success: () => void; fail: () => void }) {
-      if (privacy) success()
-      else fail()
+    getWindowInfo: () => ({ windowWidth: 360, windowHeight: 740, pixelRatio: 1 }),
+    createUserInfoButton: () => {
+      if (!buttonAvailable) return undefined
+      return {
+        onTap(listener: (result: Profile) => void) { tap = listener },
+        destroy() { tap = undefined },
+      }
     },
-    getSetting({ success }: Setting) { success({ authSetting: { 'scope.userInfo': granted } }) },
-    createUserInfoButton: () => ({ onTap(listener: (result: Profile) => void) { tap = listener } }),
     getUserInfo(options: Read) { reads.push(options) },
   } })
   return { reads, get tap() { return tap } }
 }
 
-function promptName(granted = false, privacy = true) {
-  const names: (string | undefined)[] = []
-  const wx = mockWechat(granted, privacy)
-  const cancel = requestWechatName(name => names.push(name))
-  return { ...wx, cancel, names }
-}
+async function checkShareName(): Promise<void> {
+  const settle = () => new Promise<void>(resolve => setTimeout(resolve, 0))
+  const begin = () => {
+    let shares = 0
+    const shareName = new ShareName()
+    shareName.prepare(() => true, () => { shares++ })
+    shareName.position({ left: 12, top: 500, width: 300, height: 52 })
+    return { shareName, get shares() { return shares } }
+  }
 
-for (const nickName of [undefined, '', '微信用户', 'WeChat User']) {
-  const first = promptName()
-  first.tap?.({ errMsg: 'getUserInfo:ok', userInfo: nickName === undefined ? undefined : { nickName } })
-  check(first.reads.length === 1, '分享挑战：原生按钮授权成功后未通过 wx.getUserInfo 读取昵称')
-  check(!first.reads[0].withCredentials, '昵称读取不应请求登录态')
-  first.reads[0].success({ userInfo: { nickName: ' 测试昵称 ' } })
-  check(first.names.length === 1 && first.names[0] === '测试昵称', '未使用有效微信昵称')
-}
-const direct = promptName()
-direct.tap?.({ userInfo: { nickName: '按钮昵称' } })
-check(direct.names[0] === '按钮昵称' && !direct.reads.length, '按钮已返回昵称时无需重复读取')
-const denied = promptName()
-denied.tap?.({ errMsg: 'getUserInfo:fail auth deny', userInfo: { nickName: '不可使用' } })
-check(!denied.reads.length && denied.names.length === 1 && !denied.names[0], '拒绝后应保留原名并继续分享')
-const blocked = promptName(false, false)
-check(!blocked.tap && blocked.names.length === 1 && !blocked.names[0], '拒绝隐私授权后仍请求昵称')
-const granted = promptName(true)
-check(!granted.tap && granted.reads.length === 1, '已授权时应直接通过微信接口读取昵称')
-granted.cancel()
-granted.reads[0].success({ userInfo: { nickName: '已取消' } })
-check(!granted.names.length, '取消后不应处理迟到昵称')
-const failed = promptName(true)
-failed.reads[0].fail()
-check(failed.names.length === 1 && !failed.names[0], '获取失败不应阻止分享')
+  for (const nickName of [undefined, '', '微信用户', 'WeChat User']) {
+    const mock = mockNameWechat()
+    const { reads } = mock
+    const pending = begin()
+    check(Boolean(mock.tap), '分享挑战应创建微信原生按钮')
+    check(pending.shares === 0, '授权完成前不应提前分享')
+    mock.tap?.({ errMsg: 'getUserInfo:ok', userInfo: nickName === undefined ? undefined : { nickName } })
+    check(reads.length === 1, '授权成功但缺有效昵称时应通过 wx.getUserInfo 读取')
+    check(!reads[0].withCredentials, '昵称读取不应请求登录态')
+    reads[0].success({ userInfo: { nickName: ' 测试昵称 ' } })
+    await settle()
+    check(pending.shares === 1 && !pending.shareName.waiting, '有效昵称保存后应继续分享')
+  }
 
-function startShareName() {
-  const { reads } = mockWechat(true, true)
-  let shares = 0
-  modal.close()
-  new ShareName().start(() => true, () => { shares++ })
-  check(reads.length === 1 && !shares && !modal.visible, '请求微信名不应显示游戏自定义弹窗')
-  return { reads, get shares() { return shares } }
+  {
+    const mock = mockNameWechat()
+    const { reads } = mock
+    const direct = begin()
+    mock.tap?.({ userInfo: { nickName: '按钮昵称' } })
+    await settle()
+    check(direct.shares === 1 && !reads.length, '按钮已返回昵称时无需重复读取')
+  }
+
+  {
+    const mock = mockNameWechat()
+    const { reads } = mock
+    const denied = begin()
+    mock.tap?.({ errMsg: 'getUserInfo:fail auth deny', userInfo: { nickName: '不可使用' } })
+    await settle()
+    check(!reads.length && denied.shares === 1 && !denied.shareName.waiting, '拒绝授权后应继续分享且不取名')
+  }
+
+  {
+    mockNameWechat()
+    const ready = begin()
+    check(ready.shareName.waiting, '尚未授权时应处于等待按钮状态')
+    ready.shareName.resolve()
+    await settle()
+    check(ready.shares === 1 && !ready.shareName.waiting, '无法取得昵称也应继续分享')
+  }
+
+  {
+    mockNameWechat(false)
+    const fallback = begin()
+    await settle()
+    check(fallback.shares === 1 && !fallback.shareName.waiting, '无原生按钮时应直接分享')
+  }
 }
-const directShare = startShareName()
-directShare.reads[0].success({ userInfo: { nickName: '微信昵称' } })
-const shareCheck = new Promise<void>(resolve => setTimeout(resolve, 0)).then(() => {
-  check(directShare.shares === 1 && !modal.visible, '微信授权成功后应直接分享')
-})
 
 function play(targets: number[]) {
   let game = begin({ id: 'daily-check', seed: 2, startedAt: 1, start: '换十只' })
@@ -145,10 +159,11 @@ function play(targets: number[]) {
   return game
 }
 const ticket: DailyConfig = { date: '2026-12-23', version: '0.3.0', seed: 2, rule: '' }
-console.log('分享挑战昵称检查通过：首次授权、已授权确认、拒绝、取消及失败降级')
 
 async function checkDailySync(): Promise<void> {
-  await shareCheck
+  await checkShareName()
+  console.log('分享挑战昵称检查通过：原生按钮、昵称读取、拒绝与降级')
+  await checkWechatFriends()
   let cloudCalls = 0
   const failedDaily = await submit(play([0, 1, 1, 0, 1, 0, 6, 4, 4, 6]), { kind: 'daily', config: ticket }, async () => {
     cloudCalls++

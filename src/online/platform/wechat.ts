@@ -137,90 +137,63 @@ export function copyCode(code: string): Promise<void> {
   return task
 }
 
-export const publishNameLabel = '允许在挑战榜公开微信昵称'
+export type NameButtonRect = { left: number; top: number; width: number; height: number }
+export type NameButton = { destroy(): void }
 
-export function requestWechatName(choose: (name?: string) => void): () => void {
+export function createWechatNameButton(rect: NameButtonRect, choose: (name?: string) => void): NameButton | undefined {
   let button: UserInfoButton | undefined
-  let active = true
   let reading = false
-  let timeout: ReturnType<typeof setTimeout> | undefined
+  let settled = false
   function destroy(): void {
     const current = button
     button = undefined
     try { current?.hide?.() } catch {}
     try { current?.destroy?.() } catch {}
   }
-  function cancel(): void {
-    active = false
-    clearTimeout(timeout)
-    destroy()
-  }
   function finish(name?: string): void {
-    if (!active) return
-    cancel()
+    if (settled) return
+    settled = true
+    destroy()
     choose(name)
   }
-  const skip = () => finish()
   function read(): void {
-    if (!active || reading) return
+    if (reading || settled) return
     reading = true
-    destroy()
     try {
-      if (!wx.getUserInfo) return skip()
-      timeout = setTimeout(skip, 6000)
+      if (!wx.getUserInfo) return finish()
       wx.getUserInfo({
         lang: 'zh_CN', withCredentials: false,
-        success: result => finish(nickname(result?.userInfo?.nickName)), fail: skip,
+        success: result => finish(nickname(result?.userInfo?.nickName)), fail: () => finish(),
       })
-    } catch { skip() }
+    } catch { finish() }
   }
   function onTap(result: UserProfileResult): void {
-    if (!active || reading) return
+    if (settled) return
     const granted = /:ok\b/i.test(result?.errMsg ?? '')
-    if (result?.errMsg && !granted) return skip()
+    if (result?.errMsg && !granted) return finish()
     const name = nickname(result?.userInfo?.nickName)
     if (name || !granted) return finish(name)
     read()
   }
-  function showButton(): void {
-    if (!active || button || reading) return
-    try {
-      if (!wx.createUserInfoButton) return skip()
-      const size = wx.getWindowInfo?.() ?? wx.getSystemInfoSync?.()
-      const safeTop = Math.max(size?.safeArea?.top ?? 0, wx.getMenuButtonBoundingClientRect?.().bottom ?? 0)
-      const safeBottom = size?.safeArea?.bottom ?? size?.windowHeight ?? 640
-      const left = Math.max(0, Math.round(((size?.windowWidth ?? 360) - 216) / 2))
-      const top = Math.max(0, Math.round((safeTop + safeBottom) / 2) - 24)
-      button = wx.createUserInfoButton({
-        type: 'text', text: publishNameLabel, lang: 'zh_CN', withCredentials: false,
-        style: {
-          left, top, width: 216, height: 48, lineHeight: 48,
-          backgroundColor: '#ffcf42', color: '#65351b', textAlign: 'center', fontSize: 16, borderRadius: 24,
-        },
-      })
-      button.onTap(onTap)
-    } catch { skip() }
-  }
-  function checkSetting(): void {
-    if (!active) return
-    try {
-      if (!wx.getSetting) return showButton()
-      wx.getSetting({
-        success(result) {
-          if (!active) return
-          if (result?.authSetting?.['scope.userInfo'] === true && wx.getUserInfo) read()
-          else showButton()
-        },
-        fail: showButton,
-      })
-    } catch { showButton() }
-  }
   try {
-    if (typeof wx === 'undefined') skip()
-    else if (wx.requirePrivacyAuthorize) wx.requirePrivacyAuthorize({ success: checkSetting, fail: skip })
-    else checkSetting()
-  } catch { skip() }
-  return cancel
+    if (typeof wx === 'undefined' || !wx.createUserInfoButton) return undefined
+    const size = wx.getWindowInfo?.() ?? wx.getSystemInfoSync?.()
+    const maxWidth = Math.max(1, size?.windowWidth ?? 360)
+    const maxHeight = Math.max(1, size?.windowHeight ?? 640)
+    const width = Math.max(1, Math.min(rect.width, maxWidth))
+    const height = Math.max(1, Math.min(rect.height, maxHeight))
+    const left = Math.max(0, Math.min(rect.left, maxWidth - width))
+    const top = Math.max(0, Math.min(rect.top, maxHeight - height))
+    button = wx.createUserInfoButton({
+      type: 'text', text: '分享挑战', lang: 'zh_CN', withCredentials: false,
+      style: {
+        left, top, width, height, lineHeight: height,
+        backgroundColor: '#b6edda', color: '#48291c', textAlign: 'center', fontSize: 16, borderRadius: 13,
+      },
+    })
+    button.onTap(onTap)
+  } catch { return undefined }
+  return { destroy }
 }
 
 const titles: Record<Challenge['kind'], string> = {
