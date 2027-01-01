@@ -1,7 +1,8 @@
 export type WechatFailure = { errno?: number; errMsg?: string }
 
 declare const wx: {
-  requirePrivacyAuthorize?(options: { success(): void; fail(error?: WechatFailure): void }): void
+  getPrivacySetting?(options: { success(value: { needAuthorization: boolean }): void; fail(): void }): void
+  requirePrivacyAuthorize?(options: { success(): void; fail(error?: WechatFailure): void }): void | Promise<void>
 }
 
 export function privacyError(error?: WechatFailure): Error | undefined {
@@ -25,6 +26,18 @@ export function requireWechatPrivacy(): Promise<void> {
       console.warn('[ten:privacy] requirePrivacyAuthorize', error?.errno ?? 'failed')
       reject(privacyError(error) ?? new Error('微信隐私确认未完成，请稍后重试。'))
     }
-    try { wx.requirePrivacyAuthorize({ success: () => resolve(), fail }) } catch { fail() }
+    const confirm = () => {
+      try {
+        const task = wx.requirePrivacyAuthorize!({ success: () => resolve(), fail })
+        if (task && typeof task.then === 'function') void task.then(() => resolve(), fail)
+      } catch { fail() }
+    }
+    try {
+      if (!wx.getPrivacySetting) return confirm()
+      wx.getPrivacySetting({
+        success: result => result?.needAuthorization === false ? resolve() : confirm(),
+        fail: confirm,
+      })
+    } catch { confirm() }
   })
 }

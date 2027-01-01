@@ -29,6 +29,22 @@ async function checkOrder(): Promise<void> {
   assert.deepEqual(calls, ['privacy', 'friends'])
 }
 
+async function checkDesktop(): Promise<void> {
+  const calls: string[] = []
+  Object.assign(globalThis, { wx: {
+    getPrivacySetting({ success }: { success(value: { needAuthorization: boolean }): void }) {
+      success({ needAuthorization: false })
+    },
+    requirePrivacyAuthorize({ fail }: Privacy) { fail({ errno: 1026 }) },
+    checkSession({ fail }: Privacy) { calls.push('check'); fail({}) },
+    login({ success }: Privacy) { calls.push('login'); success() },
+    getRelationFriendList({ success }: Options) { calls.push('friends'); success({ cloudID: 'test-id' }) },
+  } })
+  const list = await loadWechatBoard(async id => { assert.equal(id, 'test-id'); return [] })
+  assert.deepEqual(list, [])
+  assert.deepEqual(calls, ['check', 'login', 'friends'])
+}
+
 async function checkPrivacyFailures(): Promise<void> {
   const cases: [Failure, RegExp][] = [
     [{ errno: 1026, errMsg: 'getRelationFriendList:fail please go to mp open official popup or use wx.onNeedPrivacyAuthorization to announce your privacy' }, /隐私配置/],
@@ -68,6 +84,7 @@ export async function checkWechatFriends(): Promise<void> {
     install(({ success }) => success(), ({ fail }) => fail({ errno: 0, err_code: '-12006' }))
     await assert.rejects(loadWechatBoard(), /未授权游戏互动信息.*设置/)
     await checkCompatibility()
+    await checkDesktop()
     console.log('微信好友榜检查通过：隐私授权顺序、两阶段隐私失败、同玩拒绝与版本兼容')
   } finally {
     if (original) Object.defineProperty(globalThis, 'wx', original)
