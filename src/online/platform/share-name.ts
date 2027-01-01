@@ -19,11 +19,23 @@ export class ShareName {
     if (this.pending && !this.pending.current()) this.cancel()
   }
 
-  request(valid: () => boolean, share: () => void): void {
+  needsName(): boolean {
+    return !this.resolved
+  }
+
+  authorize(valid: () => boolean, share: () => void): void {
     if (this.pending) return
     if (this.resolved) return share()
     this.pending = { current: () => valid(), share }
     void this.prepare()
+  }
+
+  decline(share: () => void): void {
+    if (this.resolved) return share()
+    this.pending = undefined
+    this.destroyButton()
+    this.resolved = true
+    share()
   }
 
   resolve(name?: string): void {

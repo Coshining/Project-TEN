@@ -160,10 +160,23 @@ export class Online {
     const target = this.shareTarget()
     if (!target) return
     if (target.kind !== 'arena') return this.lobby.shareResult(target.game, 'rescue')
-    this.shareName.request(
-      () => this.session.game === target.game && this.session.phase === 'result' &&
-        !this.competitive && !this.replaying && !this.modal.visible,
-      () => this.lobby.shareResult(target.game, 'arena'))
+    const valid = () => this.session.game === target.game && this.session.phase === 'result' &&
+      !this.competitive && !this.replaying && !this.modal.visible
+    const share = () => this.lobby.shareResult(target.game, 'arena')
+    if (!this.shareName.needsName()) return this.shareName.authorize(valid, share)
+    this.modal.show('公开微信昵称？', [
+      '授权后，挑战榜会显示你的微信昵称，方便好友认出你的守擂队伍。',
+      '不授权也能继续分享，榜单会改用你的游戏称号。',
+    ], [
+      { label: '授权昵称', run: () => {
+        this.modal.close()
+        this.shareName.authorize(valid, share)
+      } },
+      { label: '暂不授权', run: () => {
+        this.modal.close()
+        this.shareName.decline(share)
+      } },
+    ])
   }
 
   menu(): void {

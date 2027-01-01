@@ -213,7 +213,7 @@ export function createWechatNameButton(choose: (name?: string) => void): NameBut
     const fontSize = 16
     const radius = 13
     button = wx.createUserInfoButton({
-      type: 'text', text: '分享挑战', lang: 'zh_CN', withCredentials: false,
+      type: 'text', text: '授权微信昵称', lang: 'zh_CN', withCredentials: false,
       style: {
         left, top, width, height, lineHeight: height,
         backgroundColor: '#b6edda', color: '#48291c', textAlign: 'center', fontSize, borderRadius: radius,

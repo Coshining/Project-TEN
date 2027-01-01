@@ -99,16 +99,17 @@ async function checkShareName(): Promise<void> {
   const make = () => {
     let shares = 0
     const shareName = new ShareName()
-    const request = () => shareName.request(() => true, () => { shares++ })
-    return { shareName, request, get shares() { return shares } }
+    const authorize = () => shareName.authorize(() => true, () => { shares++ })
+    const decline = () => shareName.decline(() => { shares++ })
+    return { shareName, authorize, decline, get shares() { return shares } }
   }
 
   {
     const mock = mockNameWechat(true)
     const item = make()
-    item.request()
+    item.authorize()
     await settle()
-    check(mock.reads.length === 1 && !mock.tap, '已授权时应直接用原按钮读取昵称，不再弹原生按钮')
+    check(mock.reads.length === 1 && !mock.tap, '已授权时应直接读取昵称，不再弹原生按钮')
     check(!mock.reads[0].withCredentials, '昵称读取不应请求登录态')
     mock.reads[0].success({ userInfo: { nickName: ' 测试昵称 ' } })
     await settle()
@@ -118,9 +119,9 @@ async function checkShareName(): Promise<void> {
   {
     const mock = mockNameWechat(false)
     const item = make()
-    item.request()
+    item.authorize()
     await settle()
-    check(Boolean(mock.tap) && item.shares === 0, '未授权时应只弹一次原生按钮且不提前分享')
+    check(Boolean(mock.tap) && item.shares === 0, '选择授权时应拉起微信原生按钮且不提前分享')
     mock.tap?.({ errMsg: 'getUserInfo:ok', userInfo: { nickName: '按钮昵称' } })
     await settle()
     check(item.shares === 1 && !item.shareName.waiting, '原生按钮授权后应继续分享')
@@ -129,17 +130,15 @@ async function checkShareName(): Promise<void> {
   {
     const mock = mockNameWechat(false)
     const item = make()
-    item.request()
+    item.decline()
     await settle()
-    mock.tap?.({ errMsg: 'getUserInfo:fail auth deny', userInfo: { nickName: '不可使用' } })
-    await settle()
-    check(item.shares === 1 && !item.shareName.waiting, '拒绝授权后应继续分享且不取名')
+    check(!mock.tap && item.shares === 1 && !item.shareName.needsName(), '暂不授权应直接分享且不再询问')
   }
 
   {
     mockNameWechat(false, false)
     const item = make()
-    item.request()
+    item.authorize()
     await settle()
     check(item.shares === 1 && !item.shareName.waiting, '无原生按钮时应直接分享')
   }
@@ -147,12 +146,12 @@ async function checkShareName(): Promise<void> {
   {
     const mock = mockNameWechat(true)
     const item = make()
-    item.request()
+    item.authorize()
     await settle()
     mock.reads[0].success({ userInfo: { nickName: '微信昵称' } })
     await settle()
-    check(item.shares === 1, '首次取到昵称后应分享')
-    item.request()
+    check(item.shares === 1 && !item.shareName.needsName(), '首次取到昵称后应分享且不再询问')
+    item.authorize()
     await settle()
     check(item.shares === 2, '已授权后再点分享应直接分享')
   }
