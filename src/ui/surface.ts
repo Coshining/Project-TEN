@@ -27,6 +27,7 @@ declare const wx: {
 }
 
 export type ReleaseKey = { scope: object; id: number }
+export type ScreenRect = { left: number; top: number; width: number; height: number }
 
 type Target = {
   left: number
@@ -117,6 +118,11 @@ export class Surface {
     ctx.rect(0, 0, this.width, this.height)
     ctx.clip()
     ctx.beginPath()
+  }
+
+  screenRect(left: number, top: number, width: number, height: number): ScreenRect {
+    return { left: this.offset + left * this.scale, top: top * this.scale,
+      width: width * this.scale, height: height * this.scale }
   }
 
   block(): void {

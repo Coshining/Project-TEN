@@ -76,13 +76,15 @@ type Read = { success: (result: Profile) => void; fail: () => void; withCredenti
 
 function mockNameWechat(granted: boolean, buttonAvailable = true) {
   const reads: Read[] = []
+  const buttons: { text: string; style: { left: number; top: number; width: number; height: number; backgroundColor: string } }[] = []
   let tap: ((result: Profile) => void) | undefined
   Object.assign(globalThis, { wx: {
     getWindowInfo: () => ({ windowWidth: 360, windowHeight: 740, pixelRatio: 1 }),
     getSetting({ success }: { success: (result: { authSetting: { 'scope.userInfo': boolean } }) => void }) {
       success({ authSetting: { 'scope.userInfo': granted } })
     },
-    createUserInfoButton: () => {
+    createUserInfoButton: (options: typeof buttons[number]) => {
+      buttons.push(options)
       if (!buttonAvailable) return undefined
       return {
         onTap(listener: (result: Profile) => void) { tap = listener },
@@ -91,69 +93,83 @@ function mockNameWechat(granted: boolean, buttonAvailable = true) {
     },
     getUserInfo(options: Read) { reads.push(options) },
   } })
-  return { reads, get tap() { return tap } }
+  return { reads, buttons, get tap() { return tap } }
 }
 
 async function checkShareName(): Promise<void> {
   const settle = () => new Promise<void>(resolve => setTimeout(resolve, 0))
-  const make = () => {
+  const make = async () => {
+    modal.close()
     let shares = 0
-    const shareName = new ShareName()
-    const authorize = () => shareName.authorize(() => true, () => { shares++ })
-    const decline = () => shareName.decline(() => { shares++ })
-    return { shareName, authorize, decline, get shares() { return shares } }
+    const saved: string[] = []
+    const shareName = new ShareName(async displayName => { saved.push(displayName); return { displayName } })
+    const request = () => shareName.request(modal, () => true, () => { shares++ })
+    await request()
+    draw()
+    draw()
+    return { request, saved, get shares() { return shares } }
   }
 
   {
     const mock = mockNameWechat(true)
-    const item = make()
-    item.authorize()
+    const item = await make()
+    touch('start', 95, 460)
     await settle()
     check(mock.reads.length === 1 && !mock.tap, '已授权时应直接读取昵称，不再弹原生按钮')
     check(!mock.reads[0].withCredentials, '昵称读取不应请求登录态')
     mock.reads[0].success({ userInfo: { nickName: ' 测试昵称 ' } })
     await settle()
-    check(item.shares === 1 && !item.shareName.waiting, '读取有效昵称后应继续分享')
+    check(item.shares === 1 && !modal.visible, '读取有效昵称后应继续分享')
   }
 
   {
     const mock = mockNameWechat(false)
-    const item = make()
-    item.authorize()
-    await settle()
-    check(Boolean(mock.tap) && item.shares === 0, '选择授权时应拉起微信原生按钮且不提前分享')
+    const item = await make()
+    check(Boolean(mock.tap) && item.shares === 0 && mock.buttons.length === 1, '跨帧只挂载一次授权入口')
+    const { text, style } = mock.buttons[0]
+    check(text === '' && style.backgroundColor === 'rgba(0,0,0,0)', '不能另画蓝底昵称按钮')
+    check(style.left === 32 && style.width === 142 && style.height === 44 &&
+      style.top < 460 && style.top + style.height > 460, '原生点击区必须与说明框左侧操作重合')
     mock.tap?.({ errMsg: 'getUserInfo:ok', userInfo: { nickName: '按钮昵称' } })
     await settle()
-    check(item.shares === 1 && !item.shareName.waiting, '原生按钮授权后应继续分享')
+    check(item.shares === 1 && !modal.visible && !mock.tap, '授权后应移除点击区并继续分享')
+    await item.request()
+    check(item.saved.length === 1 && item.saved[0] === '按钮昵称' && item.shares === 2 && !modal.visible,
+      '云端确认后不应重复授权或保存')
   }
 
   {
     const mock = mockNameWechat(false)
-    const item = make()
-    item.decline()
-    await settle()
-    check(!mock.tap && item.shares === 1 && !item.shareName.needsName(), '暂不授权应直接分享且不再询问')
+    const item = await make()
+    mock.tap?.({ errMsg: 'getUserInfo:fail auth deny', userInfo: { nickName: '不可使用' } })
+    check(item.shares === 1 && !item.saved.length && !mock.tap, '微信拒绝时不应保存昵称或残留按钮')
+  }
+
+  {
+    const mock = mockNameWechat(false)
+    const item = await make()
+    touch('start', 240, 460)
+    check(!mock.tap && item.shares === 1 && !mock.reads.length, '暂不授权应直接分享且不取名')
+    await item.request()
+    check(!modal.visible && item.shares === 2, '选择跳过后不应再次询问')
   }
 
   {
     mockNameWechat(false, false)
-    const item = make()
-    item.authorize()
-    await settle()
-    check(item.shares === 1 && !item.shareName.waiting, '无原生按钮时应直接分享')
+    const item = await make()
+    check(!item.shares, '无原生按钮时也不可自动分享')
+    touch('start', 95, 460)
+    check(item.shares === 1 && !modal.visible, '无原生按钮时点击后应直接分享')
   }
 
   {
-    const mock = mockNameWechat(true)
-    const item = make()
-    item.authorize()
-    await settle()
-    mock.reads[0].success({ userInfo: { nickName: '微信昵称' } })
-    await settle()
-    check(item.shares === 1 && !item.shareName.needsName(), '首次取到昵称后应分享且不再询问')
-    item.authorize()
-    await settle()
-    check(item.shares === 2, '已授权后再点分享应直接分享')
+    const mock = mockNameWechat(false)
+    const item = await make()
+    const late = mock.tap
+    modal.show('公开擂台', [])
+    late?.({ errMsg: 'getUserInfo:ok' })
+    check(!mock.tap && !mock.reads.length && !item.shares, '切换弹窗后必须清理原生入口并忽略迟到回调')
+    modal.close()
   }
 }
 

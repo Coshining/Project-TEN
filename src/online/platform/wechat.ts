@@ -1,4 +1,5 @@
 import type { Challenge } from '../protocol.js'
+import type { ScreenRect } from '../../ui/surface.js'
 import { nickname } from '../victory/name.js'
 import { exportShareImage } from './share-image.js'
 
@@ -11,7 +12,6 @@ type ClipboardCallbacks = {
 }
 type ClipboardTask = void | Promise<ClipboardResult | void>
 type UserProfileResult = { errMsg?: string; userInfo?: { nickName?: string } }
-type WindowSize = { windowWidth: number; windowHeight: number; safeArea?: { top: number; bottom: number } }
 type UserInfoButton = {
   onTap(listener: (result: UserProfileResult) => void): void
   hide?(): void
@@ -19,9 +19,6 @@ type UserInfoButton = {
 }
 
 declare const wx: {
-  getWindowInfo?(): WindowSize
-  getSystemInfoSync?(): WindowSize
-  getMenuButtonBoundingClientRect?(): { bottom: number }
   getLaunchOptionsSync?(): Launch
   onShow?(handler: (launch: Launch) => void): void
   onHide?(handler: () => void): void
@@ -164,7 +161,7 @@ export function readWechatName(choose: (name?: string) => void): void {
   } catch { choose() }
 }
 
-export function createWechatNameButton(choose: (name?: string) => void): NameButton | undefined {
+export function createWechatNameButton(rect: ScreenRect, choose: (name?: string) => void): NameButton | undefined {
   let button: UserInfoButton | undefined
   let reading = false
   function destroy(): void {
@@ -173,55 +170,27 @@ export function createWechatNameButton(choose: (name?: string) => void): NameBut
     try { current?.hide?.() } catch {}
     try { current?.destroy?.() } catch {}
   }
-  function finish(name?: string): void {
-    choose(name)
-  }
-  function read(): void {
-    if (reading) return
-    reading = true
-    try {
-      if (!wx.getUserInfo) {
-        reading = false
-        return finish()
-      }
-      wx.getUserInfo({
-        lang: 'zh_CN', withCredentials: false,
-        success: result => { reading = false; finish(nickname(result?.userInfo?.nickName)) },
-        fail: () => { reading = false; finish() },
-      })
-    } catch {
-      reading = false
-      finish()
-    }
-  }
   function onTap(result: UserProfileResult): void {
+    if (!button || reading) return
+    reading = true
     const granted = /:ok\b/i.test(result?.errMsg ?? '')
-    if (result?.errMsg && !granted) return finish()
+    if (result?.errMsg && !granted) return choose()
     const name = nickname(result?.userInfo?.nickName)
-    if (name || !granted) return finish(name)
-    read()
+    if (name || !granted) return choose(name)
+    readWechatName(value => { if (button) choose(value) })
   }
   try {
     if (typeof wx === 'undefined' || !wx.createUserInfoButton) return undefined
-    const size = wx.getWindowInfo?.() ?? wx.getSystemInfoSync?.()
-    const width = 216
-    const height = 48
-    const safeTop = Math.max(size?.safeArea?.top ?? 0, wx.getMenuButtonBoundingClientRect?.().bottom ?? 0)
-    const safeBottom = size?.safeArea?.bottom ?? size?.windowHeight ?? 640
-    const left = Math.max(0, Math.round(((size?.windowWidth ?? 360) - width) / 2))
-    const top = Math.max(0, Math.round((safeTop + safeBottom) / 2) - height / 2)
-    const fontSize = 16
-    const radius = 13
+    // 仅接收说明框内「授权昵称」的点击，图形和文字由游戏统一绘制。
     button = wx.createUserInfoButton({
-      type: 'text', text: '授权微信昵称', lang: 'zh_CN', withCredentials: false,
+      type: 'text', text: '', lang: 'zh_CN', withCredentials: false,
       style: {
-        left, top, width, height, lineHeight: height,
-        backgroundColor: '#b6edda', color: '#48291c', textAlign: 'center', fontSize, borderRadius: radius,
-        borderColor: '#48291c', borderWidth: 2,
+        ...rect, lineHeight: rect.height, backgroundColor: 'rgba(0,0,0,0)',
+        color: '#48291c', textAlign: 'center', fontSize: 16, borderRadius: 0, borderWidth: 0,
       },
     })
     button.onTap(onTap)
-  } catch { return undefined }
+  } catch { destroy(); return undefined }
   return { destroy }
 }
 

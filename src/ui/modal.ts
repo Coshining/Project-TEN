@@ -1,11 +1,12 @@
 import type { View } from './kit.js'
+import type { ScreenRect } from './surface.js'
 
 export type ModalRow = {
   height: number
   draw: (view: View, left: number, top: number, width: number) => void
 }
 
-type Action = { label: string; run: () => void }
+type Action = { label: string; run: () => void; mount?: (rect: ScreenRect) => () => void }
 type Options = { actions?: Action[]; fixedRows?: ModalRow[] }
 
 type Content = {
@@ -46,21 +47,30 @@ function wrap(ctx: CanvasRenderingContext2D, lines: string[], width: number): Mo
 
 export class Modal {
   private content?: Content
+  private unmount?: () => void
 
   constructor(private readonly invalidate?: () => void) {}
 
+  private clearActions(): void {
+    this.unmount?.()
+    this.unmount = undefined
+  }
+
   show(title: string, lines: string[], actions: Action[] = []): void {
+    this.clearActions()
     this.invalidate?.()
     this.content = { title, body: { lines: lines.slice() }, actions: actions.slice(), fixedRows: [], scrollOffset: 0 }
   }
 
   showRows(title: string, rows: ModalRow[], options: Options = {}): void {
+    this.clearActions()
     this.invalidate?.()
     this.content = { title, body: { rows: rows.slice() }, actions: options.actions?.slice() ?? [],
       fixedRows: options.fixedRows?.slice() ?? [], scrollOffset: 0 }
   }
 
   close(): void {
+    this.clearActions()
     if (this.content) this.invalidate?.()
     this.content = undefined
   }
@@ -77,6 +87,7 @@ export class Modal {
   bookmark(): () => void {
     const content = this.content
     return () => {
+      this.clearActions()
       this.invalidate?.()
       this.content = content && { ...content }
     }
@@ -168,6 +179,7 @@ export class Modal {
       const width = single ? innerWidth : (innerWidth - 12) / 2
       const left = inset + (index % 2) * (width + 12)
       const rowTop = top + Math.floor(index / 2) * controlStep
+      if (action.mount && !this.unmount) this.unmount = action.mount(view.screenRect(left, rowTop, width, controlHeight))
       view.button(action.label, left, rowTop, width, controlHeight, () => {
         if (this.content === content) action.run()
       })

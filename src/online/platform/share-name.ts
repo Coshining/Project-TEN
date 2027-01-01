@@ -1,67 +1,70 @@
+import type { Modal } from '../../ui/modal.js'
 import { call } from '../client.js'
 import { createWechatNameButton, readWechatName, userInfoScope, type NameButton } from './wechat.js'
 
 export class ShareName {
   private resolved = false
-  private pending?: { current: () => boolean; share: () => void }
-  private button?: NameButton
+  private pending?: { current(): boolean; cancel(): void }
 
-  get waiting(): boolean {
-    return this.pending !== undefined
-  }
+  constructor(private readonly save: (displayName: string) => Promise<{ displayName?: string }> =
+    displayName => call<'victoryName'>({ action: 'victoryName', displayName })) {}
 
   cancel(): void {
+    this.pending?.cancel()
     this.pending = undefined
-    this.destroyButton()
   }
 
   checkClosed(): void {
     if (this.pending && !this.pending.current()) this.cancel()
   }
 
-  needsName(): boolean {
-    return !this.resolved
-  }
-
-  authorize(valid: () => boolean, share: () => void): void {
-    if (this.pending) return
+  async request(modal: Modal, valid: () => boolean, share: () => void): Promise<void> {
+    this.checkClosed()
+    if (this.pending || !valid() || modal.visible) return
     if (this.resolved) return share()
-    this.pending = { current: () => valid(), share }
-    void this.prepare()
-  }
+    let page = () => !modal.visible
+    let button: NameButton | undefined
+    let busy = false
+    const request = {
+      current: () => this.pending === request && valid() && page(),
+      cancel: () => button?.destroy(),
+    }
+    this.pending = request
+    const granted = await userInfoScope()
+    if (!request.current()) return
 
-  decline(share: () => void): void {
-    if (this.resolved) return share()
-    this.pending = undefined
-    this.destroyButton()
-    this.resolved = true
-    share()
-  }
-
-  resolve(name?: string): void {
-    const pending = this.pending
-    if (!pending || !pending.current()) return
-    this.pending = undefined
-    this.destroyButton()
-    this.resolved = true
-    void this.save(name, pending.share)
-  }
-
-  private async prepare(): Promise<void> {
-    if (!this.pending || this.button) return
-    if (await userInfoScope()) return readWechatName(name => this.resolve(name))
-    if (!this.pending) return
-    this.button = createWechatNameButton(name => this.resolve(name))
-    if (!this.button) this.resolve()
-  }
-
-  private destroyButton(): void {
-    try { this.button?.destroy() } catch {}
-    this.button = undefined
-  }
-
-  private async save(name: string | undefined, share: () => void): Promise<void> {
-    if (name) await call<'victoryName'>({ action: 'victoryName', displayName: name }).catch(() => undefined)
-    share()
+    const finish = async (displayName?: string) => {
+      if (!request.current() || busy) return
+      busy = true
+      button?.destroy()
+      modal.close()
+      page = () => !modal.visible
+      if (displayName) {
+        try {
+          const board = await this.save(displayName)
+          if (request.current()) this.resolved = board.displayName === displayName
+        } catch { console.warn('[ten:share] victoryName failed') }
+      } else this.resolved = true
+      if (!request.current()) return
+      this.cancel()
+      share()
+    }
+    let reading = false
+    modal.show('公开微信昵称？', [
+      '授权后，挑战榜会显示你的微信昵称，方便好友认出你的守擂队伍。',
+      '不授权也能上榜和分享，未设置昵称时显示游戏称号。',
+    ], [
+      { label: '授权昵称', mount: rect => {
+        if (!granted) button = createWechatNameButton(rect, name => void finish(name))
+        return () => button?.destroy()
+      }, run: () => {
+        if (button || reading || !request.current()) return
+        if (!granted) return void finish()
+        reading = true
+        readWechatName(name => void finish(name))
+      } },
+      { label: '暂不授权', run: () => void finish() },
+    ])
+    page = modal.currentPage()
   }
 }
