@@ -5,15 +5,9 @@ import type { Modal } from '../modal.js'
 import { showReports, title } from './reports.js'
 import { drawSummary, drawTeam } from './team.js'
 
-type Rect = {
-  left: number; top: number; width: number; height: number
-  radius?: number; fontSize?: number; borderWidth?: number; scale?: number
-}
-type Action = { label: string; run: () => void; native?: boolean }
+type Action = { label: string; run: () => void }
 export type EndMenu = {
   share?: () => void
-  shareSetup?: () => void
-  shareLayout?: (rect: Rect) => void
   board?: () => void
   party?: Action
   settlement?: Settlement
@@ -72,10 +66,7 @@ export class EndScreen {
     const height = view.bottom - view.top < 590 ? 46 : 52
     const controls = view.bottom - height - 10
     const shortcuts: Action[] = []
-    if (won && menu.share) {
-      menu.shareSetup?.()
-      shortcuts.push({ label: '分享挑战', run: menu.share, native: Boolean(menu.shareLayout) })
-    }
+    if (won && menu.share) shortcuts.push({ label: '分享挑战', run: menu.share })
     if (won && menu.board) shortcuts.push({ label: '挑战榜', run: menu.board })
     if (menu.party) shortcuts.push(menu.party)
     const first = shortcuts.length ? controls - height - 8 : controls
@@ -95,19 +86,7 @@ export class EndScreen {
     shortcuts.forEach((action, index) => {
       const width = (inner + gap) / shortcuts.length - gap
       const color = action === menu.party ? '#ffd59b' : '#b6edda'
-      const left = 12 + index * (width + gap)
-      if (action.native) {
-        const rect = view.screenRect(left, first, width, height)
-        const depth = Math.min(5, height * 0.1)
-        menu.shareLayout?.({
-          ...rect,
-          radius: 13 * rect.scale,
-          fontSize: Math.min(19, (height - depth) * 0.43) * rect.scale,
-          borderWidth: 2.5 * rect.scale,
-        })
-      } else {
-        view.button(action.label, left, first, width, height, action.run, color)
-      }
+      view.button(action.label, 12 + index * (width + gap), first, width, height, action.run, color)
     })
 
     let left = 12

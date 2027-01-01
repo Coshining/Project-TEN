@@ -8,7 +8,7 @@ import { enabled } from './client.js'
 import { preserve, readEntry, type Entry, type Ticket } from './platform/backup.js'
 import { ShareName } from './platform/share-name.js'
 import { CloudProgress } from './platform/sync.js'
-import { invitations, onBackground, type NameButtonRect } from './platform/wechat.js'
+import { invitations, onBackground } from './platform/wechat.js'
 import { DuelPlayback } from './playback.js'
 import type { DuelResult, VictoryResult } from './protocol.js'
 import { Finals } from './screens/finals.js'
@@ -156,24 +156,14 @@ export class Online {
     return { game, kind }
   }
 
-  public prepareShareResult(): void {
-    const target = this.shareTarget()
-    if (!target || target.kind !== 'arena') return
-    this.shareName.prepare(
-      () => this.session.game === target.game && this.session.phase === 'result' &&
-        !this.competitive && !this.replaying && !this.modal.visible,
-      () => this.lobby.shareResult(target.game, 'arena'))
-  }
-
   public shareResult(): void {
     const target = this.shareTarget()
     if (!target) return
     if (target.kind !== 'arena') return this.lobby.shareResult(target.game, 'rescue')
-    this.shareName.fire(() => this.lobby.shareResult(target.game, 'arena'))
-  }
-
-  public layoutShareButton(rect: NameButtonRect): void {
-    this.shareName.position(rect)
+    this.shareName.request(
+      () => this.session.game === target.game && this.session.phase === 'result' &&
+        !this.competitive && !this.replaying && !this.modal.visible,
+      () => this.lobby.shareResult(target.game, 'arena'))
   }
 
   menu(): void {

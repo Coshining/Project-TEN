@@ -139,13 +139,32 @@ export function copyCode(code: string): Promise<void> {
   return task
 }
 
-export type NameButtonRect = {
-  left: number; top: number; width: number; height: number
-  radius?: number; fontSize?: number; borderWidth?: number
-}
 export type NameButton = { destroy(): void }
 
-export function createWechatNameButton(rect: NameButtonRect, choose: (name?: string) => void): NameButton | undefined {
+export function userInfoScope(): Promise<boolean> {
+  return new Promise(resolve => {
+    try {
+      if (typeof wx === 'undefined' || !wx.getSetting) return resolve(false)
+      wx.getSetting({
+        success: result => resolve(result?.authSetting?.['scope.userInfo'] === true),
+        fail: () => resolve(false),
+      })
+    } catch { resolve(false) }
+  })
+}
+
+export function readWechatName(choose: (name?: string) => void): void {
+  try {
+    if (typeof wx === 'undefined' || !wx.getUserInfo) return choose()
+    wx.getUserInfo({
+      lang: 'zh_CN', withCredentials: false,
+      success: result => choose(nickname(result?.userInfo?.nickName)),
+      fail: () => choose(),
+    })
+  } catch { choose() }
+}
+
+export function createWechatNameButton(choose: (name?: string) => void): NameButton | undefined {
   let button: UserInfoButton | undefined
   let reading = false
   function destroy(): void {
@@ -185,20 +204,20 @@ export function createWechatNameButton(rect: NameButtonRect, choose: (name?: str
   try {
     if (typeof wx === 'undefined' || !wx.createUserInfoButton) return undefined
     const size = wx.getWindowInfo?.() ?? wx.getSystemInfoSync?.()
-    const maxWidth = Math.max(1, size?.windowWidth ?? 360)
-    const maxHeight = Math.max(1, size?.windowHeight ?? 640)
-    const width = Math.max(1, Math.min(rect.width, maxWidth))
-    const height = Math.max(1, Math.min(rect.height, maxHeight))
-    const left = Math.max(0, Math.min(rect.left, maxWidth - width))
-    const top = Math.max(0, Math.min(rect.top, maxHeight - height))
-    const fontSize = Math.max(8, rect.fontSize ?? 16)
-    const radius = Math.max(1, rect.radius ?? 13)
+    const width = 216
+    const height = 48
+    const safeTop = Math.max(size?.safeArea?.top ?? 0, wx.getMenuButtonBoundingClientRect?.().bottom ?? 0)
+    const safeBottom = size?.safeArea?.bottom ?? size?.windowHeight ?? 640
+    const left = Math.max(0, Math.round(((size?.windowWidth ?? 360) - width) / 2))
+    const top = Math.max(0, Math.round((safeTop + safeBottom) / 2) - height / 2)
+    const fontSize = 16
+    const radius = 13
     button = wx.createUserInfoButton({
       type: 'text', text: '分享挑战', lang: 'zh_CN', withCredentials: false,
       style: {
         left, top, width, height, lineHeight: height,
         backgroundColor: '#b6edda', color: '#48291c', textAlign: 'center', fontSize, borderRadius: radius,
-        borderColor: '#48291c', borderWidth: Math.max(1, rect.borderWidth ?? 2),
+        borderColor: '#48291c', borderWidth: 2,
       },
     })
     button.onTap(onTap)

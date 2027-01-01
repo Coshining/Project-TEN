@@ -1,12 +1,10 @@
 import { call } from '../client.js'
-import { createWechatNameButton, type NameButton, type NameButtonRect } from './wechat.js'
+import { createWechatNameButton, readWechatName, userInfoScope, type NameButton } from './wechat.js'
 
 export class ShareName {
   private resolved = false
-  private share?: () => void
   private pending?: { current: () => boolean; share: () => void }
   private button?: NameButton
-  private rect?: NameButtonRect
 
   get waiting(): boolean {
     return this.pending !== undefined
@@ -21,39 +19,27 @@ export class ShareName {
     if (this.pending && !this.pending.current()) this.cancel()
   }
 
-  prepare(valid: () => boolean, share: () => void): void {
-    this.share = share
-    if (this.pending || this.resolved) return
-    this.pending = { current: () => valid(), share }
-    this.ensureButton()
-  }
-
-  fire(share: () => void): void {
+  request(valid: () => boolean, share: () => void): void {
     if (this.pending) return
-    share()
-  }
-
-  position(rect: NameButtonRect): void {
-    this.rect = rect
-    this.ensureButton()
+    if (this.resolved) return share()
+    this.pending = { current: () => valid(), share }
+    void this.prepare()
   }
 
   resolve(name?: string): void {
     const pending = this.pending
     if (!pending || !pending.current()) return
     this.pending = undefined
+    this.destroyButton()
     this.resolved = true
     void this.save(name, pending.share)
   }
 
-  tap(name?: string): void {
-    if (this.pending) return this.resolve(name)
-    this.fire(this.share ?? (() => undefined))
-  }
-
-  private ensureButton(): void {
-    if (!this.rect || this.button) return
-    this.button = createWechatNameButton(this.rect, name => this.tap(name))
+  private async prepare(): Promise<void> {
+    if (!this.pending || this.button) return
+    if (await userInfoScope()) return readWechatName(name => this.resolve(name))
+    if (!this.pending) return
+    this.button = createWechatNameButton(name => this.resolve(name))
     if (!this.button) this.resolve()
   }
 
