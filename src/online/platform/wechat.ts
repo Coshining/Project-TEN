@@ -49,6 +49,8 @@ declare const wx: {
       fontSize: number
       lineHeight: number
       borderRadius: number
+      borderColor?: string
+      borderWidth?: number
     }
   }): UserInfoButton
   getUserInfo?(options: {
@@ -137,13 +139,15 @@ export function copyCode(code: string): Promise<void> {
   return task
 }
 
-export type NameButtonRect = { left: number; top: number; width: number; height: number }
+export type NameButtonRect = {
+  left: number; top: number; width: number; height: number
+  radius?: number; fontSize?: number; borderWidth?: number
+}
 export type NameButton = { destroy(): void }
 
 export function createWechatNameButton(rect: NameButtonRect, choose: (name?: string) => void): NameButton | undefined {
   let button: UserInfoButton | undefined
   let reading = false
-  let settled = false
   function destroy(): void {
     const current = button
     button = undefined
@@ -151,24 +155,27 @@ export function createWechatNameButton(rect: NameButtonRect, choose: (name?: str
     try { current?.destroy?.() } catch {}
   }
   function finish(name?: string): void {
-    if (settled) return
-    settled = true
-    destroy()
     choose(name)
   }
   function read(): void {
-    if (reading || settled) return
+    if (reading) return
     reading = true
     try {
-      if (!wx.getUserInfo) return finish()
+      if (!wx.getUserInfo) {
+        reading = false
+        return finish()
+      }
       wx.getUserInfo({
         lang: 'zh_CN', withCredentials: false,
-        success: result => finish(nickname(result?.userInfo?.nickName)), fail: () => finish(),
+        success: result => { reading = false; finish(nickname(result?.userInfo?.nickName)) },
+        fail: () => { reading = false; finish() },
       })
-    } catch { finish() }
+    } catch {
+      reading = false
+      finish()
+    }
   }
   function onTap(result: UserProfileResult): void {
-    if (settled) return
     const granted = /:ok\b/i.test(result?.errMsg ?? '')
     if (result?.errMsg && !granted) return finish()
     const name = nickname(result?.userInfo?.nickName)
@@ -184,11 +191,14 @@ export function createWechatNameButton(rect: NameButtonRect, choose: (name?: str
     const height = Math.max(1, Math.min(rect.height, maxHeight))
     const left = Math.max(0, Math.min(rect.left, maxWidth - width))
     const top = Math.max(0, Math.min(rect.top, maxHeight - height))
+    const fontSize = Math.max(8, rect.fontSize ?? 16)
+    const radius = Math.max(1, rect.radius ?? 13)
     button = wx.createUserInfoButton({
       type: 'text', text: '分享挑战', lang: 'zh_CN', withCredentials: false,
       style: {
         left, top, width, height, lineHeight: height,
-        backgroundColor: '#b6edda', color: '#48291c', textAlign: 'center', fontSize: 16, borderRadius: 13,
+        backgroundColor: '#b6edda', color: '#48291c', textAlign: 'center', fontSize, borderRadius: radius,
+        borderColor: '#48291c', borderWidth: Math.max(1, rect.borderWidth ?? 2),
       },
     })
     button.onTap(onTap)

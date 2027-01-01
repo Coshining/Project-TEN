@@ -120,13 +120,14 @@ export class Surface {
   }
 
   screenRect(left: number, top: number, width: number, height: number): {
-    left: number; top: number; width: number; height: number
+    left: number; top: number; width: number; height: number; scale: number
   } {
     return {
       left: this.offset + left * this.scale,
       top: top * this.scale,
       width: width * this.scale,
       height: height * this.scale,
+      scale: this.scale,
     }
   }
 

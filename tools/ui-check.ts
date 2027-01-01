@@ -140,6 +140,9 @@ async function checkShareName(): Promise<void> {
     ready.shareName.resolve()
     await settle()
     check(ready.shares === 1 && !ready.shareName.waiting, '无法取得昵称也应继续分享')
+    ready.shareName.tap()
+    await settle()
+    check(ready.shares === 2, '授权后再次点击原生按钮应直接分享')
   }
 
   {

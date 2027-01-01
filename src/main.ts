@@ -59,7 +59,6 @@ function resultMenu(): EndMenu {
   if (cloudEnabled) {
     menu.share = () => online.shareResult()
     menu.shareSetup = () => online.prepareShareResult()
-    menu.shareNative = () => online.shareNameWaiting()
     menu.shareLayout = rect => online.layoutShareButton(rect)
     if (won) menu.board = () => online.victoryBoard()
   }

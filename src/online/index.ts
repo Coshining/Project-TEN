@@ -172,10 +172,6 @@ export class Online {
     this.shareName.fire(() => this.lobby.shareResult(target.game, 'arena'))
   }
 
-  public shareNameWaiting(): boolean {
-    return this.shareName.waiting
-  }
-
   public layoutShareButton(rect: NameButtonRect): void {
     this.shareName.position(rect)
   }

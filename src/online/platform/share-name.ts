@@ -3,6 +3,7 @@ import { createWechatNameButton, type NameButton, type NameButtonRect } from './
 
 export class ShareName {
   private resolved = false
+  private share?: () => void
   private pending?: { current: () => boolean; share: () => void }
   private button?: NameButton
   private rect?: NameButtonRect
@@ -21,6 +22,7 @@ export class ShareName {
   }
 
   prepare(valid: () => boolean, share: () => void): void {
+    this.share = share
     if (this.pending || this.resolved) return
     this.pending = { current: () => valid(), share }
     this.ensureButton()
@@ -40,14 +42,18 @@ export class ShareName {
     const pending = this.pending
     if (!pending || !pending.current()) return
     this.pending = undefined
-    this.destroyButton()
     this.resolved = true
     void this.save(name, pending.share)
   }
 
+  tap(name?: string): void {
+    if (this.pending) return this.resolve(name)
+    this.fire(this.share ?? (() => undefined))
+  }
+
   private ensureButton(): void {
-    if (!this.pending || !this.rect || this.button) return
-    this.button = createWechatNameButton(this.rect, name => this.resolve(name))
+    if (!this.rect || this.button) return
+    this.button = createWechatNameButton(this.rect, name => this.tap(name))
     if (!this.button) this.resolve()
   }
 
