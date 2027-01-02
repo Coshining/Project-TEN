@@ -184,7 +184,6 @@ export class Lobby {
 
   private create(kind: ChallengeKind, game: Game, direct = false): void {
     this.request(async () => {
-      await this.sync.push(game)
       return call<'create'>({ action: 'create', kind, game })
     }, card => {
       compatible(card)

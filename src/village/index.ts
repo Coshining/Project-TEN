@@ -36,7 +36,7 @@ export class Village {
   private error = ''
   private queue = Promise.resolve()
 
-  constructor(private readonly modal: Modal, private readonly save: (game: Game) => Promise<void>) {}
+  constructor(private readonly modal: Modal) {}
 
   get snapshot(): Collection | undefined {
     return this.collection
@@ -82,9 +82,11 @@ export class Village {
   private settle(game: Game): void {
     this.request(async () => {
       if (enabled) {
-        await this.save(game)
-        const reward = await call<'reward'>({ action: 'reward', kind: 'base', runId: game.id })
-        if (reward.runId !== game.id) throw new Error('奖励局号不一致，请重试。')
+        const { reward, profile: current } = await call<'settle'>({ action: 'settle', game })
+        if (reward.runId !== game.id || current.ledger?.runId !== game.id) {
+          throw new Error('结算局号不一致，请重试。')
+        }
+        return { collection: current.collection, payout: current.ledger?.payout }
       }
       return profile(game)
     }, game)

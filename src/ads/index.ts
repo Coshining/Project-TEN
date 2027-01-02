@@ -97,12 +97,11 @@ export class Ads {
   }
 
   private async enter(runId: string): Promise<void> {
-    const { ledger } = await call<'profile'>({ action: 'profile', runId })
-    if (ledger?.runId !== runId || !ledger.party || ledger.partyStarted) {
+    const { ledger, partyEntry } = await call<'profile'>({ action: 'profile', runId, enterParty: true })
+    if (ledger?.runId !== runId || !ledger.party) {
       this.claims.consumed(runId)
       throw new Error('本局狂欢资格不可用或已经使用。')
     }
-    const { partyEntry } = await call<'profile'>({ action: 'profile', runId, enterParty: true })
     if (partyEntry?.runId !== runId || partyEntry.extra !== 5 || !partyEntry.team.length) {
       throw new Error('云端未确认狂欢阵容。')
     }

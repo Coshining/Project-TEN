@@ -139,7 +139,7 @@ export class Online {
     if (!this.available()) return
     this.lobby.cancel()
     const options = adventure ? { invitations: () => this.lobby.friends(this.original), adventure } : undefined
-    showVictoryBoard(this.modal, this.original, this.save, options, (result, done) => {
+    showVictoryBoard(this.modal, this.original, options, (result, done) => {
       this.watch(result, () => {
         const { result: verdict } = result.battle
         if (verdict !== '平局') this.audio.play(verdict === '胜利' ? 'win' : 'lose')
@@ -181,7 +181,7 @@ export class Online {
       return
     }
     const latest = game.events[game.events.length - 1]
-    if (enabled && latest && 'stage' in latest) void this.sync.push(game)
+    if (enabled && latest && 'stage' in latest && game.phase !== 'result') void this.sync.push(game)
   }
 
   readonly save = (game: Game): Promise<void> => {
@@ -195,7 +195,7 @@ export class Online {
   private flush(): void {
     if (!enabled || this.competitive) return
     const { game } = this.session
-    if (game.events.length) void this.sync.push(game)
+    if (game.events.length && game.phase !== 'result') void this.sync.push(game)
   }
 
   draw(view: View, timeMs: number, reducedMotion: boolean): boolean {

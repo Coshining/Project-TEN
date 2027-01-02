@@ -12,7 +12,6 @@ import { loadWechatBoard, openWechatSettings } from './wechat.js'
 
 type Request<Value> = {
   title: string
-  prepare?: () => Promise<void>
   send: () => Promise<Value>
   accept: (result: Value) => void
   back: () => void
@@ -22,8 +21,6 @@ async function request<Value>(modal: Modal, task: Request<Value>): Promise<void>
   modal.show(task.title, ['正在连接云端…', '关闭可停止等待，不会撤回已提交的操作。'])
   const current = modal.currentPage()
   try {
-    if (task.prepare) await task.prepare()
-    if (!current()) return
     const result = await task.send()
     if (current()) task.accept(result)
   } catch (error) {
@@ -39,7 +36,7 @@ async function request<Value>(modal: Modal, task: Request<Value>): Promise<void>
 type Options = { invitations?: () => void; adventure?: () => void }
 
 export function showVictoryBoard(
-  modal: Modal, game: Game, save: (game: Game) => Promise<void>, options: Options = {},
+  modal: Modal, game: Game, options: Options = {},
   play: (result: VictoryResult, done: () => void) => void,
 ): void {
   if (!enabled) return modal.show('挑战榜', ['云服务未启用，暂时无法查看挑战榜。'])
@@ -50,7 +47,6 @@ export function showVictoryBoard(
   let published = false
   const local = cleared(game)
   const payload = local ? { game } : {}
-  const prepare = local ? () => save(game) : undefined
 
   function attacker() {
     if (local) return { team: game.team, source: '本局通关阵容' }
@@ -126,7 +122,7 @@ export function showVictoryBoard(
     const squad = attacker()
     if (!squad) return needTeam(show)
     confirmPublish(modal, board, squad, () => void request(modal, {
-      title: '正在补发守擂队伍', prepare,
+      title: '正在补发守擂队伍',
       send: () => call<'victoryPublish'>({ action: 'victoryPublish', ...payload }),
       accept: result => {
         published = true
@@ -183,7 +179,7 @@ export function showVictoryBoard(
         const { code, revision } = entry
         const requestId = reserveRunId()
         void request(modal, {
-          title: `${squad.source}出战`, prepare,
+          title: `${squad.source}出战`,
           send: () => call<'victoryFight'>({ action: 'victoryFight', ...payload, code, revision, requestId }),
           accept: result => {
             board.remaining = result.remaining
