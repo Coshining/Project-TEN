@@ -4,7 +4,7 @@ import { version, type Game } from '../src/game/rules.js'
 import type { Challenge, DuelResult, Match, TenRequest } from '../src/online/protocol.js'
 import { completed, extendsGame, requireThat, runId } from './core/check.js'
 import { digest, type Host, type Store } from './core/store.js'
-import { official } from './ordinary.js'
+import { official, save } from './ordinary.js'
 
 const challengeLifetime = 7 * 86400000
 const replayLifetime = 30 * 86400000
@@ -49,6 +49,7 @@ function representative(game: Game, battle: Battle) {
 export async function create(store: Store, request: TenRequest<'create'>): Promise<Challenge> {
   const { kind } = request
   requireThat(kind === 'blind' || kind === 'arena' || kind === 'rescue', 'INVALID', '无效的挑战类型')
+  await save(store, { action: 'save', game: request.game })
   const { game, battle } = await official(store, request.game)
   requireThat(kind !== 'rescue' || battle.result !== '胜利', 'FORBIDDEN', '只有未通关的普通冒险可以求助')
   const key = store.personal(`${game.id}:${kind}`)

@@ -2,7 +2,7 @@ import type { Battle } from '../src/combat/types.js'
 import { version, type Game } from '../src/game/rules.js'
 import type { DailyBoard, DailyConfig, DailyResult, Score, Standing, TenRequest } from '../src/online/protocol.js'
 import { completed, extendsGame, requireThat, runId } from './core/check.js'
-import { atomic, dailyRuns, digest, leaders, type Ranking, type Store } from './core/store.js'
+import { atomic, dailyRuns, digest, leaders, reader, type Ranking, type Store } from './core/store.js'
 
 const dayLength = 86400000
 
@@ -14,18 +14,18 @@ function boardKey(date: string): string {
   return `${version}:${date}`
 }
 
-export async function daily(store: Store): Promise<DailyConfig> {
-  const date = beijing(store.now)
+export function dailyConfigFor(date: string): DailyConfig {
   const key = boardKey(date)
-  const existing = await store.read('config', key)
-  if (existing) {
-    requireThat(existing.date === date && existing.version === version, 'VERSION', '今日配置与规则不一致')
-    return existing
-  }
   const seed = 2 + Number.parseInt(digest(key).slice(0, 8), 16) % 0xfffffffe
-  const config = { date, version, seed, rule: '同样的十只。通关后用时越短越好，同秒比永久队员剩余生命比例。' }
-  await store.write('config', key, config)
-  return config
+  return { date, version, seed, rule: '同样的十只。通关后用时越短越好，同秒比永久队员剩余生命比例。' }
+}
+
+export function dailyConfig(now: number): DailyConfig {
+  return dailyConfigFor(beijing(now))
+}
+
+export async function daily(store: Store): Promise<DailyConfig> {
+  return dailyConfig(store.now)
 }
 
 export async function enroll(store: Store, request: TenRequest<'enroll'>): Promise<DailyConfig> {
@@ -129,16 +129,12 @@ async function recoverTeams(config: DailyConfig, entries: Ranking[]): Promise<bo
 export async function ranking(owner: string, date: string): Promise<DailyBoard> {
   requireThat(typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date), 'INVALID', '日期无效')
   const board = boardKey(date)
-  const { config, personal } = await atomic(owner, async store => {
-    const config = await store.read('config', board)
-    requireThat(config, 'NOT_FOUND', '该日题目不存在')
-    requireThat(config.date === date && config.version === version, 'VERSION', '该日配置与规则不一致')
-    return { config, personal: await store.read('score', store.personal(board)) }
-  })
+  const config = dailyConfigFor(date)
+  const personal = await reader(owner).read('score', `${owner}:${board}`)
   let result = await leaders(board, owner, personal)
   const visible = result.best && !result.entries.includes(result.best) ? [...result.entries, result.best] : result.entries
   if (await recoverTeams(config, visible).catch(() => false)) {
-    const latest = await atomic(owner, store => store.read('score', store.personal(board)))
+    const latest = await reader(owner).read('score', `${owner}:${board}`)
     result = await leaders(board, owner, latest)
   }
   const { entries, best, rank } = result

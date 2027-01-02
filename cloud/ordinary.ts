@@ -56,9 +56,10 @@ export async function save(store: Store, request: TenRequest<'save'>): Promise<C
     requireThat(extendsGame(game, saved), 'CONFLICT', '云端已有不同进度，请先恢复')
     if (game.events.length === saved.events.length) return previous
   }
-  requireThat(request.revision === (previous?.revision ?? 0), 'CONFLICT', '云存档版本已更新')
+  const expected = request.revision ?? previous?.revision ?? 0
+  requireThat(expected === (previous?.revision ?? 0), 'CONFLICT', '云存档版本已更新')
   const victory = await preserveVictory(store, result)
-  const next = { game, revision: request.revision + 1, savedAt: store.now }
+  const next = { game, revision: expected + 1, savedAt: store.now }
   await store.write('run', key, { kind: 'ordinary', save: next })
   await store.write('latest', store.owner, { runId: game.id })
   if (victory) await store.write('latestVictory', store.owner, { runId: victory })

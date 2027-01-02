@@ -14,8 +14,9 @@ export type Binding =
   | { kind: 'duel'; host: Host; game?: Game; match?: Match }
 
 export type Ranking = Score & { board: string; owner: string; order: number; team?: Member[] }
+export type Usage = { minute: number; count: number; day: number; total: number }
 type Records = VictoryRecords & {
-  quota: { minute: number; count: number; day: number; total: number }
+  quota: Usage
   run: Binding
   latest: { runId: string }
   latestVictory: { runId: string }
@@ -54,6 +55,7 @@ type Database = {
   runTransaction<Result>(callback: (transaction: Reference) => Promise<Result>): Promise<Result>
   command: { lt(order: number): unknown; gt(value: number | string): unknown; in(values: string[]): unknown }
   collection(name: string): {
+    doc(id: string): DocumentRef
     where(filter: DailyFilter): {
       orderBy(field: '_id', direction: 'asc'): { limit(count: number): { get(): Promise<{ data: DailyRun[] }> } }
     }
@@ -119,6 +121,10 @@ export class Store {
   }
 }
 
+export function reader(owner: string): Store {
+  return new Store(database as Reference, owner, Date.now())
+}
+
 let nextSweep = 0
 
 export async function sweepExpired(): Promise<void> {
@@ -150,14 +156,32 @@ export function atomic<Result>(owner: string, perform: (store: Store) => Promise
   return database.runTransaction(transaction => perform(new Store(transaction, owner, now)))
 }
 
+export function transaction<Result>(perform: (reference: Reference) => Promise<Result>): Promise<Result> {
+  return database.runTransaction(perform)
+}
+
+export function atomicLimited<Result>(owner: string, perform: (store: Store) => Promise<Result>): Promise<Result> {
+  return atomic(owner, async store => {
+    await limitUsage(store)
+    return perform(store)
+  })
+}
+
+export const minuteLimit = 80
+export const dailyLimit = 1500
+
+export function consumeUsage(current: Usage | undefined, now: number): Usage {
+  const minute = Math.floor(now / 60000)
+  const day = Math.floor((now + 28800000) / 86400000)
+  const count = current?.minute === minute ? current.count + 1 : 1
+  const total = current?.day === day ? current.total + 1 : 1
+  requireThat(count <= minuteLimit && total <= dailyLimit, 'LIMIT', '请求次数过多，请稍后再试')
+  return { minute, count, day, total }
+}
+
 export async function limitUsage(store: Store): Promise<void> {
   const quota = await store.read('quota', store.owner)
-  const minute = Math.floor(store.now / 60000)
-  const day = Math.floor((store.now + 28800000) / 86400000)
-  const count = quota?.minute === minute ? quota.count + 1 : 1
-  const total = quota?.day === day ? quota.total + 1 : 1
-  requireThat(count <= 80 && total <= 1500, 'LIMIT', '请求次数过多，请稍后再试')
-  await store.write('quota', store.owner, { minute, count, day, total })
+  await store.write('quota', store.owner, consumeUsage(quota, store.now))
 }
 
 const runCursors = new Map<string, string>()

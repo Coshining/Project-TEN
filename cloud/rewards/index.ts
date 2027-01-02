@@ -9,7 +9,7 @@ import type { Game } from '../../src/game/rules.js'
 import type { RewardContext } from '../context.js'
 import { requireThat } from '../core/check.js'
 import { parseRequest } from './request.js'
-import { withRewards, type RewardStore } from './transaction.js'
+import { readRewardCollection, withRewards, type RewardStore } from './transaction.js'
 
 declare const process: { env: { WX_AD_ENABLED?: string; WX_AD_UNIT?: string } }
 
@@ -56,7 +56,7 @@ async function confirm(store: RewardStore, request: RewardRequest, ledger: RunLe
   return claim
 }
 
-async function reward(store: RewardStore, game: Game, request: RewardRequest): Promise<RewardResponse> {
+export async function reward(store: RewardStore, game: Game, request: RewardRequest): Promise<RewardResponse> {
   const record = store.ledger(game.id)
   const ledger = await record.read() ?? emptyLedger(game.id)
   const collection = await store.collection.read() ?? emptyCollection()
@@ -70,7 +70,7 @@ async function reward(store: RewardStore, game: Game, request: RewardRequest): P
   return grant.response
 }
 
-async function profile(
+export async function profile(
   store: RewardStore, collection: Collection, request: ProfileRequest, game?: Game,
 ): Promise<ProfileResponse> {
   const ledger = request.runId ? await store.ledger(request.runId).read() ?? null : null
@@ -102,6 +102,10 @@ export async function handleRewards(event: unknown, context: RewardContext): Pro
     return { ok: true, data }
   }
   const game = request.action === 'profile' && request.runId ? await ordinary(context, request.runId) : undefined
+  if (request.action === 'profile' && !request.runId && !request.prepare && !request.enterParty) {
+    const collection = await readRewardCollection(context.openid) ?? emptyCollection()
+    return { ok: true, data: { collection, ledger: null, videoEnabled: !freeRewards && Boolean(adUnit()) } }
+  }
   const data = await withRewards(context.openid, async store => {
     const current = await store.collection.read() ?? emptyCollection()
     if (request.action === 'profile') return profile(store, current, request, game)

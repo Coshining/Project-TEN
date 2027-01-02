@@ -39,6 +39,7 @@ export type Match = {
 }
 export type DuelResult = Match & { result: Battle['result']; team: Member[]; opponent: Member[]; battle: Battle }
 export type CloudSave = { game: Game; revision: number; savedAt: number }
+export type SettlementResponse = { reward: RewardResponse; profile: ProfileResponse }
 
 export type RewardRequest = {
   action: 'reward'
@@ -61,8 +62,9 @@ type Operations = VictoryOperations & {
   submitDuel: [{ game: Game }, DuelResult]
   history: [object, Match[]]
   replay: [{ runId: string }, DuelResult]
-  save: [{ game: Game; revision: number }, CloudSave]
+  save: [{ game: Game; revision?: number }, CloudSave]
   load: [{ runId?: string }, CloudSave | null]
+  settle: [{ game: Game }, SettlementResponse]
   reward: [RewardRequest, RewardResponse]
   profile: [ProfileRequest, ProfileResponse]
   decorate: [DecorateRequest, ProfileResponse]

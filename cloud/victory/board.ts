@@ -2,7 +2,7 @@ import type { Game } from '../../src/game/rules.js'
 import type { VictoryBoard, VictoryEntry } from '../../src/online/victory/protocol.js'
 import { requireThat } from '../core/check.js'
 import { defenses, type Store } from '../core/store.js'
-import { official, recentVictory } from '../ordinary.js'
+import { official, recentVictory, save } from '../ordinary.js'
 import { profile, publishVictory } from './publication.js'
 import { boardKey, capacity, scoped, type Defense, type Profile } from './records.js'
 
@@ -26,6 +26,7 @@ export async function winningTeam(store: Store, player: Profile | undefined, inp
     requireThat(defense, 'FORBIDDEN', '请先在普通冒险通关一次')
     return defense.team
   }
+  await save(store, { action: 'save', game: input })
   const { game, battle } = await official(store, input)
   requireThat(battle.result === '胜利', 'FORBIDDEN', '需要普通冒险通关阵容')
   return game.team
@@ -53,12 +54,13 @@ export async function addFriend(store: Store, input: string): Promise<void> {
 }
 
 export async function publish(store: Store, input?: Game): Promise<void> {
-  const game = await recentVictory(store)
   if (input !== undefined) {
-    const result = await official(store, input)
-    requireThat(result.battle.result === '胜利', 'FORBIDDEN', '需要普通冒险通关阵容')
-    requireThat(game?.id === result.game.id, 'CONFLICT', '请使用最近的通关阵容')
+    await save(store, { action: 'save', game: input })
+    const { game, battle } = await official(store, input)
+    requireThat(battle.result === '胜利', 'FORBIDDEN', '需要普通冒险通关阵容')
+    return publishVictory(store, game)
   }
+  const game = await recentVictory(store)
   if (game) return publishVictory(store, game)
   const player = await store.read('victoryProfile', scoped(store.owner))
   requireThat(player && await ownDefense(store, player), 'FORBIDDEN', '请先在普通冒险通关一次')
