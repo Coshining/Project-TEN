@@ -5,8 +5,8 @@ import { aura, impact } from '../ui/battle/effects.js'
 import type { Pose } from '../ui/battle/motion.js'
 import type { Actor } from '../ui/battle/sequence.js'
 import type { View } from '../ui/kit.js'
+import { drawDuelBoard, drawDuelStatus, drawDuelTimer, duelScreenSide } from './duel-ui.js'
 import type { DuelResult, VictoryResult } from './protocol.js'
-import { verdict } from './screens/labels.js'
 
 type Side = Unit['side']
 type Formation = { owners: Map<number, Member>; slots: Map<number, number>; capacity: number }
@@ -14,10 +14,7 @@ type Cast = { actor: Actor; pose: Pose }
 type Encounter = DuelResult | VictoryResult
 const formations = new WeakMap<Encounter, Record<Side, Formation>>()
 
-export function duelScreenSide(role: DuelResult['role'] | undefined, side: Side): 'top' | 'bottom' {
-  const mine = role === 'defender' ? 'enemy' : 'ally'
-  return side === mine ? 'bottom' : 'top'
-}
+export { duelScreenSide }
 
 function formation(frames: Frame[], side: Side, members: Member[]): Formation {
   const owners = new Map<number, Member>()
@@ -38,7 +35,7 @@ function formation(frames: Frame[], side: Side, members: Member[]): Formation {
     for (const unit of arrivals) {
       while (occupied.has(next)) next++
       slots.set(unit.id, next++)
-      capacity = Math.max(capacity, next)
+      capacity = Math.max(capacity, Math.min(next, 10))
     }
   }
   return { owners, slots, capacity }
@@ -92,29 +89,42 @@ function actors(frame: Frame, teams: Record<Side, Formation>): Map<number, Actor
   return cast
 }
 
+function roleOf(result: Encounter): DuelResult['role'] {
+  return 'role' in result ? result.role : 'attacker'
+}
+
 function deploy(view: View, result: Encounter, frame: Frame, age: number, still: boolean): Map<number, Cast> {
   const teams = lineup(result)
+  const role = roleOf(result)
   const cast = new Map<number, Cast>()
-  const top = view.top + 98
-  const bottom = view.bottom - 68
-  const rows = { ally: Math.ceil(teams.ally.capacity / 5), enemy: Math.ceil(teams.enemy.capacity / 5) }
-  const lane = bottom - top - 14
-  const riverGap = Math.min(62, Math.max(38, lane * 0.11))
-  const rowHeight = (lane - riverGap) / (rows.ally + rows.enemy)
+  const fieldTop = view.top + 156
+  const fieldBottom = view.bottom - 152
+  const middle = (fieldTop + fieldBottom) / 2
+  const gap = Math.max(26, Math.min(42, (fieldBottom - fieldTop) * 0.09))
+  const rows = {
+    ally: Math.min(2, Math.ceil(teams.ally.capacity / 5)),
+    enemy: Math.min(2, Math.ceil(teams.enemy.capacity / 5)),
+  }
+  const topHeight = (middle - gap / 2 - fieldTop) / rows.enemy
+  const bottomHeight = (fieldBottom - middle - gap / 2) / rows.ally
   for (const actor of actors(frame, teams).values()) {
     const { slot, unit } = actor
-    const { capacity } = teams[unit.side]
-    const row = Math.floor(slot / 5)
+    const capacity = Math.min(10, teams[unit.side].capacity)
+    const sideRows = rows[unit.side]
+    const row = Math.floor(Math.min(slot, 9) / 5)
     const columns = Math.min(5, capacity - row * 5)
-    const pitch = Math.min(128, (view.width - 14) / Math.min(capacity, 5))
+    const pitch = Math.min(68, (view.width - 28) / Math.min(capacity, 5))
     const centerX = view.width / 2 + (slot % 5 - (columns - 1) / 2) * pitch
-    const distance = (rows[unit.side] - row - 0.5) * rowHeight
-    const centerY = (duelScreenSide('role' in result ? result.role : undefined, unit.side) === 'bottom'
-      ? bottom - distance : top + distance) - 5
-    const size = Math.max(12, Math.min(108, rowHeight - 36, pitch * 0.81))
+    const screen = duelScreenSide(role, unit.side)
+    const rowHeight = screen === 'top' ? topHeight : bottomHeight
+    const distance = (sideRows - row - 0.5) * rowHeight
+    const centerY = screen === 'top'
+      ? fieldTop + distance
+      : fieldBottom - distance
+    const size = Math.max(20, Math.min(82, rowHeight - 32, pitch * 0.8))
     const home = { centerX, centerY, size }
     const pose: Pose = { ...home, home, age, still, opacity: 1, stretch: 1, tilt: 0 }
-    if (unit.summon) pose.size *= 0.8
+    if (unit.summon) pose.size *= 0.82
     cast.set(unit.id, { actor, pose })
   }
   return cast
@@ -142,7 +152,7 @@ function animate({ actor, pose }: Cast, cast: Map<number, Cast>): void {
     const horizontal = target.centerX - home.centerX
     const vertical = target.centerY - home.centerY
     const distance = Math.max(1, Math.hypot(horizontal, vertical))
-    const reach = Math.min(distance * 0.36, home.size * 0.85, 82)
+    const reach = Math.min(distance * 0.36, home.size * 0.85, 78)
     const dash = pulse(age - actor.delay - 38, 246)
     const spring = pulse(age - actor.delay, 64)
     const travel = (dash * reach - spring * 4) / distance
@@ -170,6 +180,10 @@ function sprite(view: View, { actor, pose }: Cast): void {
   ctx.save()
   ctx.translate(pose.centerX, pose.centerY)
   ctx.globalAlpha *= pose.opacity
+  ctx.fillStyle = 'rgba(42,79,42,0.24)'
+  ctx.beginPath()
+  ctx.ellipse(0, pose.size * 0.44, pose.size * 0.34, pose.size * 0.11, 0, 0, Math.PI * 2)
+  ctx.fill()
   aura(ctx, actor, pose)
   ctx.save()
   ctx.rotate(pose.tilt)
@@ -180,55 +194,8 @@ function sprite(view: View, { actor, pose }: Cast): void {
   ctx.restore()
 }
 
-function status(view: View, result: Encounter, { actor, pose }: Cast): void {
-  const { unit, damage, blocked } = actor
-  const { centerX, centerY, size } = pose.home
-  const { ctx } = view
-  const width = Math.min(98, Math.max(54, size))
-  const side = duelScreenSide('role' in result ? result.role : undefined, unit.side)
-  const topSide = side === 'top'
-  const riverRow = topSide && Math.floor(actor.slot / 5) === 0
-  const top = riverRow ? centerY - size / 2 - 8 : centerY + size / 2 + 2
-  if (unit.hp) {
-    ctx.fillStyle = '#48291c'
-    ctx.fillRect(centerX - width / 2, top, width, 7)
-    ctx.fillStyle = topSide ? '#ff7357' : '#60e184'
-    ctx.fillRect(centerX - width / 2 + 1.5, top + 1.5, (width - 3) * unit.hp / unit.maxHp, 4)
-    const name = unit.summon ?? unit.name.replace(/^敌方/, '')
-    const badges = [unit.shield ? `盾${unit.shield}` : '', unit.rage ? `怒${unit.rage}` : ''].filter(Boolean)
-    view.text(`${name} ${unit.hp}`, centerX, riverRow ? top - 8 : top + 15, 12, '#432417', width + 5)
-    if (badges.length) {
-      const badge = riverRow ? centerY + size / 2 + 8 : centerY - size / 2 - 4
-      view.panel(centerX - 27, badge - 7, 54, 14, unit.shield ? '#bcf5ff' : '#ffcc75', 7)
-      view.text(badges.join(' '), centerX, badge, 11, '#372024', 50)
-    }
-  }
-  if ((!damage && !blocked) || pose.age >= 480 || (!pose.still && pose.age < 135)) return
-  const label = [blocked ? `盾−${blocked}` : '', damage ? `−${damage}` : ''].filter(Boolean).join(' ')
-  const rise = pose.still ? 0 : Math.min(size * 0.23, (pose.age - 135) / 20)
-  view.panel(centerX - 31, centerY - rise - 10, 62, 20, blocked ? '#c7f5ff' : '#fff1be', 9)
-  view.text(label, centerX, centerY - rise, 15, damage ? '#af2f1e' : '#125e97', 56)
-}
-
-function score(view: View, result: Encounter, frame: Frame, elapsed: number): void {
-  const { frames, limit } = result.battle
-  const ended = frame === frames[frames.length - 1]
-  const remaining = Math.max(0, limit - elapsed / 1000)
-  const clock = ended ? ('role' in result ? verdict(result) : result.battle.result) : `${remaining.toFixed(1)} 秒`
-  const center = view.width / 2
-  const top = view.top + 52
-  const defending = 'role' in result && result.role === 'defender'
-  view.panel(10, top, view.width - 20, 40, '#fff5d5', 18)
-  view.panel(center - 41, top + 4, 82, 32, '#ffcf42', 14)
-  view.text(clock, center, top + 20, 16, '#6d341e', 74)
-  const summary = (side: Side, name: string, left: number, color: string) => {
-    const living = frame.units.filter(unit => unit.side === side && unit.hp > 0)
-    const hp = living.reduce((total, unit) => total + unit.hp, 0)
-    view.text(`${name} ${living.length}只`, left, top + 12, 13, color, 98)
-    view.text(`生命 ${hp}`, left, top + 28, 12, color, 98)
-  }
-  summary('enemy', defending ? '我方守' : '对方守', center - 104, '#a33824')
-  summary('ally', defending ? '对方攻' : '我方攻', center + 104, '#176240')
+function topSide(result: Encounter): Side {
+  return roleOf(result) === 'defender' ? 'ally' : 'enemy'
 }
 
 export function drawDuel(view: View, result: Encounter, elapsedMs: number, reducedMotion: boolean): void {
@@ -253,8 +220,10 @@ export function drawDuel(view: View, result: Encounter, elapsedMs: number, reduc
       animate(entry, cast)
       sprite(view, entry)
     }
-    for (const entry of cast.values()) status(view, result, entry)
-    score(view, result, frame, elapsed)
+    for (const entry of cast.values()) drawDuelStatus(view, result, entry.actor, entry.pose)
+    drawDuelTimer(view, result, frame, elapsed, top)
+    drawDuelBoard(view, result, frame, topSide(result), top + 88)
+    drawDuelBoard(view, result, frame, topSide(result) === 'enemy' ? 'ally' : 'enemy', top + height - 44)
   } finally {
     ctx.restore()
   }

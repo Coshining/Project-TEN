@@ -36,9 +36,8 @@ const view = new View()
 const modal = new Modal(() => view.block())
 labels.length = 0
 drawDuelGround(context as unknown as CanvasRenderingContext2D, 360, 48, 560)
-check(!labels.includes('楚河') && !labels.includes('汉界') && !labels.includes('战')
-  && labels.includes('守') && labels.includes('攻'), '互战背景应靠两岸差异与攻守旗识别阵营')
-console.log('互战背景检查通过：无楚河汉界字样，两岸攻守标识完整')
+check(labels.length === 0, '互战背景不应承载阵营文字')
+console.log('互战背景检查通过：阵营文字由独立计分牌呈现')
 let selected = 0
 let action = 0
 let visible: number[] = []
