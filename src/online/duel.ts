@@ -1,4 +1,4 @@
-import { drawCreature } from '../art/index.js'
+import { drawCreature, drawDuelGround } from '../art/index.js'
 import type { Frame, Unit } from '../combat/types.js'
 import type { Member } from '../game/model.js'
 import { aura, impact } from '../ui/battle/effects.js'
@@ -98,7 +98,9 @@ function deploy(view: View, result: Encounter, frame: Frame, age: number, still:
   const top = view.top + 98
   const bottom = view.bottom - 68
   const rows = { ally: Math.ceil(teams.ally.capacity / 5), enemy: Math.ceil(teams.enemy.capacity / 5) }
-  const rowHeight = (bottom - top - 14) / (rows.ally + rows.enemy)
+  const lane = bottom - top - 14
+  const riverGap = Math.min(62, Math.max(38, lane * 0.11))
+  const rowHeight = (lane - riverGap) / (rows.ally + rows.enemy)
   for (const actor of actors(frame, teams).values()) {
     const { slot, unit } = actor
     const { capacity } = teams[unit.side]
@@ -116,23 +118,6 @@ function deploy(view: View, result: Encounter, frame: Frame, age: number, still:
     cast.set(unit.id, { actor, pose })
   }
   return cast
-}
-
-function divider(view: View, top: number, bottom: number): void {
-  const middle = (top + bottom) / 2
-  const { ctx, width } = view
-  ctx.save()
-  ctx.strokeStyle = '#b77b45'
-  ctx.lineWidth = 2
-  ctx.setLineDash([8, 7])
-  ctx.beginPath()
-  ctx.moveTo(14, middle)
-  ctx.lineTo(width - 14, middle)
-  ctx.stroke()
-  ctx.setLineDash([])
-  view.text('对手', 34, middle - 13, 12, '#903915', 40)
-  view.text('我方', width - 34, middle + 13, 12, '#176240', 40)
-  ctx.restore()
 }
 
 function pulse(time: number, length: number): number {
@@ -200,18 +185,20 @@ function status(view: View, result: Encounter, { actor, pose }: Cast): void {
   const { centerX, centerY, size } = pose.home
   const { ctx } = view
   const width = Math.min(98, Math.max(54, size))
-  const top = centerY + size / 2 + 2
+  const side = duelScreenSide('role' in result ? result.role : undefined, unit.side)
+  const topSide = side === 'top'
+  const riverRow = topSide && Math.floor(actor.slot / 5) === 0
+  const top = riverRow ? centerY - size / 2 - 8 : centerY + size / 2 + 2
   if (unit.hp) {
     ctx.fillStyle = '#48291c'
     ctx.fillRect(centerX - width / 2, top, width, 7)
-    ctx.fillStyle = duelScreenSide('role' in result ? result.role : undefined, unit.side) === 'bottom'
-      ? '#60e184' : '#ff7357'
+    ctx.fillStyle = topSide ? '#ff7357' : '#60e184'
     ctx.fillRect(centerX - width / 2 + 1.5, top + 1.5, (width - 3) * unit.hp / unit.maxHp, 4)
     const name = unit.summon ?? unit.name.replace(/^敌方/, '')
     const badges = [unit.shield ? `盾${unit.shield}` : '', unit.rage ? `怒${unit.rage}` : ''].filter(Boolean)
-    view.text(`${name} ${unit.hp}`, centerX, top + 15, 12, '#432417', width + 5)
+    view.text(`${name} ${unit.hp}`, centerX, riverRow ? top - 8 : top + 15, 12, '#432417', width + 5)
     if (badges.length) {
-      const badge = centerY - size / 2 - 4
+      const badge = riverRow ? centerY + size / 2 + 8 : centerY - size / 2 - 4
       view.panel(centerX - 27, badge - 7, 54, 14, unit.shield ? '#bcf5ff' : '#ffcc75', 7)
       view.text(badges.join(' '), centerX, badge, 11, '#372024', 50)
     }
@@ -261,12 +248,12 @@ export function drawDuel(view: View, result: Encounter, elapsedMs: number, reduc
     ctx.beginPath()
     ctx.rect(0, top, width, height)
     ctx.clip()
+    drawDuelGround(ctx, width, top, height)
     for (const entry of cast.values()) {
       animate(entry, cast)
       sprite(view, entry)
     }
     for (const entry of cast.values()) status(view, result, entry)
-    divider(view, top, view.bottom - 68)
     score(view, result, frame, elapsed)
   } finally {
     ctx.restore()

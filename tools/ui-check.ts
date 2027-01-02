@@ -5,13 +5,20 @@ import { checkWechatFriends } from './wechat-friends.js'
 import { allocate, begin, settle } from '../src/game/rules.js'
 import { submit } from '../src/online/screens/finals.js'
 import { duelScreenSide } from '../src/online/duel.js'
+import { drawDuelGround } from '../src/art/index.js'
 import type { DailyConfig, DailyResult } from '../src/online/protocol.js'
 
 type Point = { identifier: number; clientX: number; clientY: number }
 type Touch = { touches: Point[]; changedTouches: Point[] }
 type Handler = (event: Touch) => void
 const handlers: Partial<Record<'start' | 'move' | 'end', Handler>> = {}
-const context = new Proxy({ measureText: (text: string) => ({ width: text.length * 9 }) }, {
+const labels: string[] = []
+const context = new Proxy({
+  measureText: (text: string) => ({ width: text.length * 9 }),
+  createLinearGradient: () => ({ addColorStop: () => undefined }),
+  fillText: (text: string) => { labels.push(text) },
+  strokeText: (text: string) => { labels.push(text) },
+}, {
   get(target, key) {
     return key in target ? Reflect.get(target, key) : () => undefined
   },
@@ -27,6 +34,10 @@ Object.assign(globalThis, { wx: {
 
 const view = new View()
 const modal = new Modal(() => view.block())
+labels.length = 0
+drawDuelGround(context as unknown as CanvasRenderingContext2D, 360, 48, 560)
+check(labels.includes('楚河') && labels.includes('汉界') && labels.includes('战'), '互战背景缺少楚河汉界标识')
+console.log('互战背景检查通过：楚河汉界与攻守标识完整')
 let selected = 0
 let action = 0
 let visible: number[] = []
