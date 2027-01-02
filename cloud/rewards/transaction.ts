@@ -1,6 +1,5 @@
 import sdk from 'wx-server-sdk'
 import type { Collection, RunLedger, VideoKind, VideoTicket } from '../../src/collection/protocol.js'
-import { requireThat } from '../core/check.js'
 import { consumeUsage, digest, type Usage } from '../core/store.js'
 
 type Records = { collection: Collection; ledger: RunLedger; ticket: VideoTicket; quota: Usage }
