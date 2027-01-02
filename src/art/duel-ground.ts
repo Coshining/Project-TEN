@@ -1,238 +1,135 @@
-import { frame } from './brush.js'
+import { drawCreature } from './animals/fusion.js'
+import { frame, type Brush } from './brush.js'
 
-const chalk = '#ffffe2d9'
+const chalk = 'rgba(255,255,221,0.78)'
+const crowd = ['兔', '狼', '猫', '龟', '猪', '狐狸', '鸡', '刺猬', '蜂', '水牛']
 
-function wash(
-  context: CanvasRenderingContext2D,
-  top: number,
-  bottom: number,
-  colors: [string, string, string],
-): CanvasGradient {
-  const gradient = context.createLinearGradient(0, top, 0, bottom)
-  gradient.addColorStop(0, colors[0])
-  gradient.addColorStop(0.55, colors[1])
-  gradient.addColorStop(1, colors[2])
-  return gradient
-}
-
-function panel(
-  context: CanvasRenderingContext2D,
-  left: number, top: number, width: number, height: number, radius: number,
-  fill: string | CanvasGradient, stroke = '',
-): void {
-  const right = left + width
-  const bottom = top + height
-  const corner = Math.max(0, Math.min(radius, width / 2, height / 2))
-  context.beginPath()
-  context.moveTo(left + corner, top)
-  context.lineTo(right - corner, top)
-  context.quadraticCurveTo(right, top, right, top + corner)
-  context.lineTo(right, bottom - corner)
-  context.quadraticCurveTo(right, bottom, right - corner, bottom)
-  context.lineTo(left + corner, bottom)
-  context.quadraticCurveTo(left, bottom, left, bottom - corner)
-  context.lineTo(left, top + corner)
-  context.quadraticCurveTo(left, top, left + corner, top)
-  context.closePath()
-  context.fillStyle = fill
-  context.fill()
-  if (stroke) {
-    context.strokeStyle = stroke
-    context.lineWidth = 2.2
-    context.stroke()
-  }
-}
-
-function crowd(
-  context: CanvasRenderingContext2D,
-  left: number, right: number, top: number, rows: number, color: string,
-): void {
-  for (let row = 0; row < rows; row++) {
-    const y = top + 8 + row * 11
-    for (let x = left + 6; x < right; x += 17) {
-      context.beginPath()
-      context.arc(x, y, 4.6, 0, Math.PI * 2)
-      context.fillStyle = color
-      context.fill()
-      context.beginPath()
-      context.arc(x, y - 2, 3.4, 0, Math.PI)
-      context.fillStyle = '#ffffffa8'
-      context.fill()
-    }
-  }
-}
-
-function bunting(
-  context: CanvasRenderingContext2D,
-  width: number, top: number,
-): void {
-  const colors = ['#ff6d56', '#4bb8ff', '#ffd14f', '#57cf73']
-  context.beginPath()
-  context.moveTo(0, top)
-  for (let x = 0; x <= width; x += 22) {
-    context.quadraticCurveTo(x + 11, top + 15, x + 22, top)
-  }
-  context.strokeStyle = '#7b4a34'
-  context.lineWidth = 3
-  context.stroke()
-  for (let index = 0; index < 18; index++) {
-    const x = index * 21 + 10
-    context.beginPath()
-    context.moveTo(x, top + 6)
-    context.lineTo(x - 6, top + 18)
-    context.lineTo(x + 6, top + 18)
-    context.closePath()
-    context.fillStyle = colors[index % colors.length]!
-    context.fill()
-    context.strokeStyle = '#7b4a34'
-    context.lineWidth = 1.5
-    context.stroke()
-  }
-}
-
-function topStands(
-  context: CanvasRenderingContext2D,
-  width: number,
-  top: number,
-  bottom: number,
-): void {
-  context.fillStyle = wash(context, top, bottom, ['#57c7f8', '#bcecff', '#f1fbdc'])
-  context.fillRect(0, top, width, bottom - top)
-  context.fillStyle = '#6dc9d4'
-  context.beginPath()
-  context.moveTo(0, bottom - 24)
-  context.quadraticCurveTo(width * 0.25, bottom - 44, width * 0.5, bottom - 25)
-  context.quadraticCurveTo(width * 0.75, bottom - 5, width, bottom - 30)
-  context.lineTo(width, bottom)
-  context.lineTo(0, bottom)
-  context.closePath()
-  context.fill()
-  crowd(context, 0, width, top + 8, 2, '#fff3d5')
-  crowd(context, 18, width - 18, top + 28, 2, '#ffd7c2')
-  bunting(context, width, bottom - 12)
-  panel(context, 10, bottom - 24, width - 20, 19, 8, '#9a6042', '#4e3029')
-  for (let x = 12; x < width; x += 34) {
-    context.fillStyle = '#d99850'
-    context.fillRect(x, bottom - 20, 26, 10)
-    context.fillStyle = '#ffe2a0'
-    context.fillRect(x + 3, bottom - 18, 20, 2)
-  }
-}
-
-function bottomStands(
-  context: CanvasRenderingContext2D,
-  width: number,
-  top: number,
-  bottom: number,
-): void {
-  context.fillStyle = wash(context, top, bottom, ['#3f9b61', '#57b672', '#2b8551'])
-  context.fillRect(0, top, width, bottom - top)
-  crowd(context, 4, width - 4, top + 7, 2, '#f4c98f')
-  crowd(context, 24, width - 24, top + 25, 2, '#c7f2a3')
-  panel(context, 10, top, width - 20, 18, 8, '#9a6042', '#4e3029')
-  for (let x = 12; x < width; x += 34) {
-    context.fillStyle = '#d99850'
-    context.fillRect(x, top + 3, 26, 10)
-    context.fillStyle = '#ffe2a0'
-    context.fillRect(x + 3, top + 5, 20, 2)
-  }
-}
-
-function paw(
-  context: CanvasRenderingContext2D,
-  centerX: number, centerY: number, scale: number,
-): void {
-  context.save()
-  context.translate(centerX, centerY)
-  context.scale(scale, scale)
-  context.beginPath()
-  context.moveTo(-10, 7)
-  context.quadraticCurveTo(-5, -4, 0, -3)
-  context.quadraticCurveTo(6, -4, 11, 7)
-  context.quadraticCurveTo(15, 13, 7, 16)
-  context.quadraticCurveTo(0, 12, -7, 16)
-  context.quadraticCurveTo(-15, 13, -10, 7)
-  context.closePath()
-  context.fillStyle = chalk
-  context.fill()
+export function paw(pen: Brush): void {
+  const fill = '#ffffe0'
+  pen.shape(fill, 0, [-11,7], [-5,-3,0,-2], [6,-3,11,7], [15,14,8,16,3,14], [0,13,-3,14], [-8,16,-15,14,-11,7])
   for (const side of [-1, 1]) {
-    for (const point of [[4, -10, 0.2], [13, -3, 0.46]] as const) {
-      context.save()
-      context.translate(side * point[0], point[1])
-      context.rotate(side * point[2])
-      context.beginPath()
-      context.ellipse(0, 0, 3.8, 5.2, 0, 0, Math.PI * 2)
-      context.fill()
-      context.restore()
+    pen.layer(side * 5, -10, 1, p => p.oval(fill, 0, 0, 4, 5.5), 1, side * 0.2)
+    pen.layer(side * 14, -3, 1, p => p.oval(fill, 0, 0, 3.7, 5), 1, side * 0.46)
+  }
+}
+
+function canopy(pen: Brush): void {
+  pen.shape('#329a69', 0, [-34,20], [-42,-5,-22,-13], [-18,-42,5,-31], [17,-29,20,-17], [41,-13,35,20])
+  pen.line('#237666', 2, [-34,20], [-42,-5,-22,-13], [-18,-42,5,-31], [17,-29,20,-17], [41,-13,35,20])
+  pen.shape('#76cf5a', 0, [-34,7], [-34,-7,-20,-11], [-18,-35,4,-30], [15,-28,19,-14],
+    [34,-10,33,2], [21,-5,17,1], [5,10,-4,1], [-16,10,-23,2])
+  pen.line('#caf579', 4, [-13,-14], [-12,-23,-4,-24])
+  pen.line('#caf579', 4, [-23,-5], [-20,-7])
+  pen.oval('#c3ed64', 4, -24, 2.4)
+}
+
+function skyline(ctx: CanvasRenderingContext2D, pen: Brush, top: number): void {
+  pen.box(pen.wash(0, top, '#54c5fa', '#8cdeff', '#c9f7ff'), 0, 0, 360, top, 0)
+  for (const [x, y, s] of [[-8,30,1], [230,45,0.64], [340,16,0.78], [92,47,0.38]]) {
+    pen.layer(x, y, s, p => {
+      p.shape('rgba(255,255,255,0.86)', 0, [-55,9], [-52,-6,-35,0], [-30,-14,-14,-8],
+        [-5,-32,25,-30,29,-8], [45,-11,49,2], [65,2,69,9])
+      p.line('#effffe', 3, [-18,14], [15,14])
+    })
+  }
+  pen.layer(0, top - 34, 1, p => {
+    p.shape('#6ecace', 0, [0,0], [43,-57,92,0], [144,-65,182,0], [249,-66,290,0], [320,-52,360,-12], [360,40], [0,40])
+    p.shape('#68bd88', 0, [0,0], [34,-40,85,0], [115,-38,151,0], [189,-30,222,7], [260,-29,302,-6], [353,-48,360,0], [360,40], [0,40])
+    for (let i = 0; i < 11; i++) p.layer(36 * i, 5, 0.5 + i % 3 * 0.1, canopy)
+    for (const side of [1, -1]) p.layer(side === 1 ? 0 : 360, 0, side, edge => {
+      edge.line('#4a7984', 1.6, [-5,-87], [40,-27,146,-28])
+      for (let j = 0; j < 7; j++) edge.layer(7 + 18*j, -74 + 12*j - 0.82*j*j, 0.9, flag => {
+        flag.box(['#ff6447', '#ffdb52', '#46a4f3'][j % 3], -4, 0, 8, 12, 1)
+        flag.box('#fffdec', -4, 8, 8, 2, 0)
+      }, 0.9, 0.77 - 0.09*j)
+      edge.layer(1, 0, 1.44, canopy)
+      edge.layer(35, 6, 0.85, canopy)
+    }, 1)
+  })
+  for (const row of [0, 1]) {
+    const pitch = row ? 29 : 21
+    for (let i = 0; i * pitch < 375; i++) {
+      drawCreature(ctx, crowd[(i * 7 + row) % 10], i * pitch + (row ? 9 : -2),
+        top - 34 + row * 13 + Math.sin(i * 7.1) * 2, pitch + 1)
     }
   }
-  context.restore()
 }
 
-function field(
-  context: CanvasRenderingContext2D,
-  width: number,
-  top: number,
-  bottom: number,
-): void {
-  const middle = (top + bottom) / 2
-  context.fillStyle = wash(context, top, bottom, ['#4fb06e', '#a3e77d', '#5dbb73'])
-  context.fillRect(0, top, width, bottom - top)
-  for (let row = 0; row < 6; row++) {
-    context.fillStyle = row % 2 ? '#3a945f1c' : '#ffffdd1c'
-    context.fillRect(0, top + (bottom - top) * row / 6, width, (bottom - top) / 6)
+function fence(pen: Brush, y: number): void {
+  const wood = pen.wash(y, y + 48, '#a95a41', '#efac60', '#c87c43')
+  for (let x = -9; x < 360; x += 38) {
+    pen.box(wood, x, y, 38, 50, 3, '#744030', 1.8)
+    pen.line('#ffd584', 2, [x+5,y+8], [x+5,y+43])
+    pen.oval('#78462b', x + 19, y + 19, 3)
   }
-  for (let index = 0; index < 240; index++) {
-    const x = (index * 137 + 23) % width
-    const y = top + 6 + (index * 83 + 19) % (bottom - top - 12)
-    context.beginPath()
-    context.arc(x, y, 0.9 + index % 3 * 0.32, 0, Math.PI * 2)
-    context.fillStyle = index % 3 ? '#317a4632' : '#faffb36b'
-    context.fill()
-  }
-  panel(context, 8, top + 4, width - 16, bottom - top - 8, 32, '', chalk)
-  context.beginPath()
-  context.moveTo(20, middle)
-  context.lineTo(width - 20, middle)
-  context.strokeStyle = chalk
-  context.lineWidth = 2
-  context.stroke()
-  for (const y of [top + 48, bottom - 48]) {
-    context.beginPath()
-    context.moveTo(18, y)
-    context.lineTo(52, y)
-    context.moveTo(width - 18, y)
-    context.lineTo(width - 52, y)
-    context.strokeStyle = chalk
-    context.lineWidth = 2.2
-    context.stroke()
-  }
-  context.beginPath()
-  context.ellipse(width / 2, middle, 72, 20, 0, 0, Math.PI * 2)
-  context.strokeStyle = chalk
-  context.lineWidth = 2.2
-  context.stroke()
-  paw(context, width / 2, middle, 0.92)
+  pen.box('#e99448', -6, y - 5, 372, 11, 5, '#60382e', 2)
+  pen.box('#ffdc8b', -6, y - 4, 372, 4, 2)
 }
 
-export function drawDuelGround(
-  context: CanvasRenderingContext2D,
-  width: number,
-  top: number,
-  height: number,
-): void {
-  if (!(width > 0 && height > 0)) return
-  const bottom = top + height
-  const upperEnd = top + 88
-  const lowerStart = bottom - 76
-  context.save()
-  context.beginPath()
-  context.rect(0, top, width, height)
-  context.clip()
-  frame(context, () => {
-    topStands(context, width, top, upperEnd)
-    bottomStands(context, width, lowerStart, bottom)
-    field(context, width, upperEnd, lowerStart)
+function garden(pen: Brush, bottom: number, height: number): void {
+  fence(pen, bottom)
+  pen.box('#459768', 0, bottom + 35, 360, height - bottom, 0)
+  for (let y = bottom + 68; y <= height + 42; y += 37) {
+    for (let i = 0; i < 11; i++) pen.layer(i * 36, y + Math.sin(i + y) * 5, 1.25 + i % 3 * 0.25, canopy)
+  }
+  for (const [x, y] of [[9,39], [351,37], [32,101], [55,110], [318,109], [337,96]]) {
+    for (let a = 0; a < 6; a++) {
+      pen.oval(x % 2 ? '#fffdec' : '#ff9a91', x + Math.cos(a * 1.047) * 5, bottom + y + Math.sin(a * 1.047) * 5, 3.8)
+    }
+    pen.oval('#ffbd24', x, bottom + y, 3.6)
+  }
+}
+
+function pitch(ctx: CanvasRenderingContext2D, pen: Brush, top: number, span: number, circle: number): void {
+  const middle = top + span / 2
+  const turf = ctx.createLinearGradient(0, top, 0, top + span)
+  const shades = ['#62bd7e', '#aaea86', '#b5ed89', '#a7e884', '#5abd82']
+  shades.forEach((color, i) => turf.addColorStop(i / 4, color))
+  pen.box(turf, 0, top + 5, 360, span - 4, 0)
+  for (let i = 0; i < 7; i++) pen.box('rgba(66,137,104,0.05)', 9, top + 8 + span*i/7, 342, span/14, 0)
+  for (let i = 0; i < 245; i++) {
+    pen.oval(i % 3 ? 'rgba(62,146,65,0.15)' : 'rgba(252,255,190,0.54)',
+      i * 137.41 % 360, top + 18 + i * 19.91 % (span - 36), 1 + i % 4 * 0.36, 0.7)
+  }
+  pen.box(null, 5, top + 12, 350, span - 24, 33, 'rgba(60,155,113,0.27)', 12)
+  pen.box(null, 8, top + 8, 344, span - 16, 35, chalk, 2.5)
+  for (const side of [1, -1]) pen.layer(side === 1 ? 0 : 360, middle, side, p => {
+    for (const y of [-span/3, span/3]) {
+      p.line(chalk, 2.4, [8,y], [14,y])
+      p.line(chalk, 2.4, [8,y+7], [11,y+7])
+      p.line(chalk, 2.4, [8,y-7], [11,y-7])
+    }
+    p.shape(chalk, 0, [8,-14], [8,14], [19,0])
+    p.line(chalk, 2.7, [17,0], [135,0])
+    p.line(chalk, 2.7, [135,0], [135,-circle*1.33,225,-circle*1.33,225,0])
+  }, side)
+  pen.layer(180, middle, Math.min(0.95, circle / 21), paw)
+}
+
+type Ground = { width: number; top: number; bottom: number; circle: number }
+declare const wx: { createCanvas(): HTMLCanvasElement }
+let cached: { key: string; image: HTMLCanvasElement } | undefined
+
+export function drawDuelGround(ctx: CanvasRenderingContext2D, ground: Ground, height: number): void {
+  const { width, top, bottom, circle } = ground
+  const paint = (target: CanvasRenderingContext2D) => frame(target, pen => {
+    skyline(target, pen, top)
+    fence(pen, top - 14)
+    pitch(target, pen, top, bottom - top, circle)
+    garden(pen, bottom, height)
   })
-  context.restore()
+  // 观众和球场在整局中静止，仅在安全区或画布尺寸变化时重绘。
+  const key = [width, top, bottom, height, circle].join('/')
+  if (cached?.key !== key) {
+    const image = typeof wx !== 'undefined' && wx.createCanvas?.()
+    if (!image || image.getContext('2d') === ctx) return paint(ctx)
+    image.width = width * 2
+    image.height = Math.ceil(height * 2)
+    const target = image.getContext('2d')
+    if (!target) return paint(ctx)
+    target.scale(2, 2)
+    paint(target)
+    cached = { key, image }
+  }
+  ctx.drawImage(cached.image, 0, 0, width, height)
 }

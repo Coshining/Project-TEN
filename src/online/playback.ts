@@ -1,5 +1,6 @@
 import type { View } from '../ui/kit.js'
 import { drawDuel } from './duel.js'
+import { duelButton } from './duel-ui.js'
 import type { DuelResult, VictoryResult } from './protocol.js'
 
 export class DuelPlayback {
@@ -33,10 +34,9 @@ export class DuelPlayback {
     }
     if (paused) return
     if (this.elapsed >= end + 800) return finish()
-    const top = view.bottom - 56
     if (this.elapsed < end) {
-      view.button(`倍速 ${this.speed}×`, 18, top, 122, 46, () => { this.speed = this.speed % 3 + 1 }, '#fff2c6')
+      duelButton(view, `倍速 ${this.speed}×`, false, () => { this.speed = this.speed % 3 + 1 })
     }
-    view.button(this.skipLabel, 152, top, 190, 46, finish)
+    duelButton(view, this.skipLabel, true, finish)
   }
 }

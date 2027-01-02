@@ -5,8 +5,7 @@ import { ShareName } from '../src/online/platform/share-name.js'
 import { checkWechatFriends } from './wechat-friends.js'
 import { allocate, begin, settle } from '../src/game/rules.js'
 import { submit } from '../src/online/screens/finals.js'
-import { duelScreenSide } from '../src/online/duel.js'
-import { drawDuelGround } from '../src/art/index.js'
+import { checkArena } from './arena-check.js'
 import type { DailyConfig, DailyResult } from '../src/online/protocol.js'
 
 type Point = { identifier: number; clientX: number; clientY: number }
@@ -35,10 +34,7 @@ Object.assign(globalThis, { wx: {
 
 const view = new View()
 const modal = new Modal(() => view.block())
-labels.length = 0
-drawDuelGround(context as unknown as CanvasRenderingContext2D, 360, 48, 560)
-check(labels.length === 0, '互战背景不应承载阵营文字')
-console.log('互战背景检查通过：阵营文字由独立计分牌呈现')
+checkArena(view, labels)
 let selected = 0
 let action = 0
 let visible: number[] = []
@@ -269,12 +265,7 @@ async function checkDailySync(): Promise<void> {
     return cloudResult
   })
   check(cloudCalls === 1 && wonDaily.cleared, '每日通关局应同步云端')
-check(duelScreenSide('attacker', 'ally') === 'bottom', '攻方回放应把当前用户队伍放在下方')
-check(duelScreenSide('attacker', 'enemy') === 'top', '攻方回放应把对手队伍放在上方')
-check(duelScreenSide('defender', 'enemy') === 'bottom', '守方回放应把当前用户队伍放在下方')
-check(duelScreenSide('defender', 'ally') === 'top', '守方回放应把对手队伍放在上方')
   console.log('每日挑战同步检查通过：失败本地结算，通关提交云端')
-console.log('对战阵营显示检查通过：当前用户队伍固定在下方')
 }
 
 void checkDailySync().catch(error => {

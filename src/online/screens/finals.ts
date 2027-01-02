@@ -7,7 +7,7 @@ import { drawResultBanner } from '../../ui/end/team.js'
 import type { View } from '../../ui/kit.js'
 import type { Modal } from '../../ui/modal.js'
 import { call } from '../client.js'
-import { drawDuel } from '../duel.js'
+import { DuelPlayback } from '../playback.js'
 import type { Ticket } from '../platform/backup.js'
 import type { DailyBoard, DailyResult, DuelResult, Score } from '../protocol.js'
 import { outcome, roster, scoreLine } from './labels.js'
@@ -101,7 +101,7 @@ function duelSummary(result: DuelResult): Summary {
   const defending = result.role === 'defender'
   const timeout = won === null && final.time >= limit && final.units.some(unit => unit.hp > 0)
   const title = won === null ? (timeout ? '超时平局' : '双方平局') : won ? '对战胜利！' : '对战失败'
-  const side = defending ? '守方 · 上方' : '攻方 · 下方'
+  const side = defending ? '守方 · 下方' : '攻方 · 下方'
   const detail = `我方为${side} · ${final.time} 秒`
   const advice = timeout ? '回放看看哪些队员撑到了最后' : '回放看看前排何时倒下，再调整融合顺序'
   return {
@@ -114,10 +114,7 @@ function duelSummary(result: DuelResult): Summary {
 export class Finals {
   private result?: Result
   private error = ''
-  private playing = false
-  private previous = 0
-  private elapsed = 0
-  private speed = 1
+  private playback?: DuelPlayback
   private announce = false
 
   constructor(
@@ -138,7 +135,7 @@ export class Finals {
       }
       if ('battle' in result && fresh) {
         this.announce = true
-        this.play()
+        this.play(result)
       }
     }).catch(error => {
       this.error = error instanceof Error ? error.message : '云端暂未确认，请重试。'
@@ -150,42 +147,24 @@ export class Finals {
 
   replay(result: DuelResult): void {
     this.result = result
-    this.play()
+    this.play(result)
   }
 
   pause(): void {
-    this.previous = 0
+    this.playback?.pause()
   }
 
-  private play(): void {
-    this.playing = true
-    this.elapsed = this.previous = 0
-    this.speed = 1
+  private play(result: DuelResult): void {
+    this.playback = new DuelPlayback(result, () => this.finish(result), this.announce ? '跳过战斗' : '跳过回放')
   }
 
   private finish(result: DuelResult): void {
-    this.playing = false
+    this.playback = undefined
     if (this.announce) {
       this.announce = false
       const won = playerWon(result)
       if (won !== null) this.audio.play(won ? 'win' : 'lose')
     }
-  }
-
-  private playback(view: View, result: DuelResult, now: number, reduced: boolean): void {
-    const { frames } = result.battle
-    const end = frames[frames.length - 1].time * 1000
-    if (this.previous && !this.modal.visible) this.elapsed += Math.max(0, now - this.previous) * this.speed
-    this.previous = now
-    drawDuel(view, result, this.elapsed, reduced)
-    const top = view.bottom - 56
-    if (this.elapsed < end) {
-      view.button(`倍速 ${this.speed}×`, 18, top, 122, 46, () => { this.speed = this.speed % 3 + 1 }, '#fff2c6')
-    } else if (this.elapsed >= end + 800) {
-      this.finish(result)
-      return
-    }
-    view.button('跳过回放', 152, top, 190, 46, () => this.finish(result))
   }
 
   private actions(result: Result): { primary: Action; more: Action[] } {
@@ -201,7 +180,7 @@ export class Finals {
     const defending = result.role === 'defender'
     const replay = { label: '回放', run: () => {
       this.modal.close()
-      this.play()
+      this.play(result)
     } }
     const report = { label: '双方战报', run: () => this.modal.show('双方战报', [
       `攻方${defending ? '' : '（我）'}：${roster(result.team)}`,
@@ -246,7 +225,7 @@ export class Finals {
     const { result, controls } = this
     view.overlay()
     if (result) {
-      if ('battle' in result && this.playing) this.playback(view, result, now, reduced)
+      if (this.playback) this.playback.draw(view, now, reduced, this.modal.visible)
       else this.settlement(view, result, reduced ? 0 : now)
       return
     }

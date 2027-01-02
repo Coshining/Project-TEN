@@ -35,7 +35,7 @@ export class View extends Surface {
 
   text(
     value: string, centerX: number, centerY: number, size: number,
-    color = ink, maxWidth?: number
+    color = ink, maxWidth?: number, outline?: string
   ): void {
     const { ctx } = this
     ctx.save()
@@ -51,6 +51,12 @@ export class View extends Surface {
         centerX = 0
         centerY = 0
       }
+    }
+    if (outline) {
+      ctx.strokeStyle = outline
+      ctx.lineJoin = 'round'
+      ctx.lineWidth = 2
+      ctx.strokeText(value, centerX, centerY)
     }
     ctx.fillText(value, centerX, centerY)
     ctx.restore()

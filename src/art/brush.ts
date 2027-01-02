@@ -69,6 +69,21 @@ export class Brush {
     if (width) this.stroke(ink, width)
   }
 
+  box(fill: Color | null, x: number, y: number, w: number, h: number, radius: number, edge = ink, weight = 0): void {
+    if (w <= 0 || h <= 0) return
+    const r = Math.min(radius, w / 2, h / 2)
+    const right = x + w
+    const base = y + h
+    this.path([x + r, y], [[right - r, y], [right, y, right, y + r], [right, base - r],
+      [right, base, right - r, base], [x + r, base], [x, base, x, base - r], [x, y + r], [x, y, x + r, y]])
+    this.context.closePath()
+    if (fill) {
+      this.context.fillStyle = fill
+      this.context.fill()
+    }
+    if (weight) this.stroke(edge, weight)
+  }
+
   oval(fill: Color, centerX: number, centerY: number, radiusX: number, radiusY = radiusX, width = 0): void {
     const context = this.context
     const left = centerX - radiusX

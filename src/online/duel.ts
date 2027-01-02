@@ -2,15 +2,15 @@ import { drawCreature, drawDuelGround } from '../art/index.js'
 import type { Frame, Unit } from '../combat/types.js'
 import type { Member } from '../game/model.js'
 import { aura, impact } from '../ui/battle/effects.js'
-import type { Pose } from '../ui/battle/motion.js'
 import type { Actor } from '../ui/battle/sequence.js'
 import type { View } from '../ui/kit.js'
-import { drawDuelBoard, drawDuelStatus, drawDuelTimer, duelScreenSide } from './duel-ui.js'
+import { drawDuelBoard, drawDuelStatus, drawDuelTimer } from './duel-ui.js'
+import { arenaLayout, duelScreenSide, lineupSpot, type Arena, type DuelPose } from './duel-layout.js'
 import type { DuelResult, VictoryResult } from './protocol.js'
 
 type Side = Unit['side']
 type Formation = { owners: Map<number, Member>; slots: Map<number, number>; capacity: number }
-type Cast = { actor: Actor; pose: Pose }
+type Cast = { actor: Actor; pose: DuelPose }
 type Encounter = DuelResult | VictoryResult
 const formations = new WeakMap<Encounter, Record<Side, Formation>>()
 
@@ -35,7 +35,7 @@ function formation(frames: Frame[], side: Side, members: Member[]): Formation {
     for (const unit of arrivals) {
       while (occupied.has(next)) next++
       slots.set(unit.id, next++)
-      capacity = Math.max(capacity, Math.min(next, 10))
+      capacity = Math.max(capacity, next)
     }
   }
   return { owners, slots, capacity }
@@ -93,38 +93,19 @@ function roleOf(result: Encounter): DuelResult['role'] {
   return 'role' in result ? result.role : 'attacker'
 }
 
-function deploy(view: View, result: Encounter, frame: Frame, age: number, still: boolean): Map<number, Cast> {
+function deploy(arena: Arena, result: Encounter, frame: Frame, age: number, still: boolean): Map<number, Cast> {
   const teams = lineup(result)
   const role = roleOf(result)
   const cast = new Map<number, Cast>()
-  const fieldTop = view.top + 156
-  const fieldBottom = view.bottom - 152
-  const middle = (fieldTop + fieldBottom) / 2
-  const gap = Math.max(26, Math.min(42, (fieldBottom - fieldTop) * 0.09))
-  const rows = {
-    ally: Math.min(2, Math.ceil(teams.ally.capacity / 5)),
-    enemy: Math.min(2, Math.ceil(teams.enemy.capacity / 5)),
-  }
-  const topHeight = (middle - gap / 2 - fieldTop) / rows.enemy
-  const bottomHeight = (fieldBottom - middle - gap / 2) / rows.ally
   for (const actor of actors(frame, teams).values()) {
     const { slot, unit } = actor
-    const capacity = Math.min(10, teams[unit.side].capacity)
-    const sideRows = rows[unit.side]
-    const row = Math.floor(Math.min(slot, 9) / 5)
-    const columns = Math.min(5, capacity - row * 5)
-    const pitch = Math.min(68, (view.width - 28) / Math.min(capacity, 5))
-    const centerX = view.width / 2 + (slot % 5 - (columns - 1) / 2) * pitch
     const screen = duelScreenSide(role, unit.side)
-    const rowHeight = screen === 'top' ? topHeight : bottomHeight
-    const distance = (sideRows - row - 0.5) * rowHeight
-    const centerY = screen === 'top'
-      ? fieldTop + distance
-      : fieldBottom - distance
-    const size = Math.max(20, Math.min(82, rowHeight - 32, pitch * 0.8))
-    const home = { centerX, centerY, size }
-    const pose: Pose = { ...home, home, age, still, opacity: 1, stretch: 1, tilt: 0 }
-    if (unit.summon) pose.size *= 0.82
+    const home = lineupSpot(arena, screen, teams[unit.side].capacity, slot)
+    const pose = { ...home, home, age, still, opacity: 1, stretch: 1, tilt: 0 }
+    if (unit.summon) {
+      pose.size *= unit.summon === '分身' ? 0.86 : 0.76
+      pose.centerY += (home.size - pose.size) / 2
+    }
     cast.set(unit.id, { actor, pose })
   }
   return cast
@@ -152,18 +133,19 @@ function animate({ actor, pose }: Cast, cast: Map<number, Cast>): void {
     const horizontal = target.centerX - home.centerX
     const vertical = target.centerY - home.centerY
     const distance = Math.max(1, Math.hypot(horizontal, vertical))
-    const reach = Math.min(distance * 0.36, home.size * 0.85, 78)
     const dash = pulse(age - actor.delay - 38, 246)
     const spring = pulse(age - actor.delay, 64)
-    const travel = (dash * reach - spring * 4) / distance
-    pose.centerX += horizontal * travel
+    const travel = (dash * home.reach - spring * 3) / distance
+    const space = (home.pitch - home.size) * 0.45
+    pose.centerX += Math.max(-space, Math.min(space, horizontal * travel))
     pose.centerY += vertical * travel
     pose.tilt = Math.sign(horizontal || vertical) * 0.17 * dash
     pose.stretch += 0.1 * dash - 0.13 * spring
   }
   if (actor.attacker !== undefined) {
     const recoil = pulse(age - 155, 124) - pulse(age - 279, 96) * 0.35
-    pose.centerY += (actor.unit.side === 'ally' ? 8 : -8) * recoil
+    const source = cast.get(actor.attacker)?.pose.home
+    if (source) pose.centerY += Math.sign(home.centerY - source.centerY) * 4 * recoil
     pose.stretch -= 0.16 * recoil
   }
   if (!actor.unit.hp) {
@@ -180,10 +162,14 @@ function sprite(view: View, { actor, pose }: Cast): void {
   ctx.save()
   ctx.translate(pose.centerX, pose.centerY)
   ctx.globalAlpha *= pose.opacity
-  ctx.fillStyle = 'rgba(42,79,42,0.24)'
+  ctx.save()
+  ctx.translate(0, pose.size * 0.44)
+  ctx.scale(1, 0.23)
+  ctx.fillStyle = 'rgba(35,101,55,0.26)'
   ctx.beginPath()
-  ctx.ellipse(0, pose.size * 0.44, pose.size * 0.34, pose.size * 0.11, 0, 0, Math.PI * 2)
+  ctx.arc(0, 0, pose.size * 0.47, 0, Math.PI * 2)
   ctx.fill()
+  ctx.restore()
   aura(ctx, actor, pose)
   ctx.save()
   ctx.rotate(pose.tilt)
@@ -194,37 +180,34 @@ function sprite(view: View, { actor, pose }: Cast): void {
   ctx.restore()
 }
 
-function topSide(result: Encounter): Side {
-  return roleOf(result) === 'defender' ? 'ally' : 'enemy'
-}
-
 export function drawDuel(view: View, result: Encounter, elapsedMs: number, reducedMotion: boolean): void {
   const { ctx, width } = view
-  const top = view.top + 48
-  const height = view.bottom - 64 - top
+  const arena = arenaLayout(view)
   const { frames } = result.battle
-  if (!frames.length || height <= 0) return
+  if (!frames.length || arena.half <= 0) return
   const elapsed = Math.max(0, elapsedMs)
   let index = 0
   while (index + 1 < frames.length && frames[index + 1].time * 1000 <= elapsed) index++
   const frame = frames[index]
   const age = Math.max(0, elapsed - frame.time * 1000)
-  const cast = deploy(view, result, frame, age, reducedMotion)
+  const cast = deploy(arena, result, frame, age, reducedMotion)
+  drawDuelGround(ctx, arena, view.height)
   ctx.save()
   try {
     ctx.beginPath()
-    ctx.rect(0, top, width, height)
+    ctx.rect(0, arena.top + 27, width, arena.bottom - arena.top - 54)
     ctx.clip()
-    drawDuelGround(ctx, width, top, height)
     for (const entry of cast.values()) {
       animate(entry, cast)
       sprite(view, entry)
     }
-    for (const entry of cast.values()) drawDuelStatus(view, result, entry.actor, entry.pose)
-    drawDuelTimer(view, result, frame, elapsed, top)
-    drawDuelBoard(view, result, frame, topSide(result), top + 88)
-    drawDuelBoard(view, result, frame, topSide(result) === 'enemy' ? 'ally' : 'enemy', top + height - 44)
+    for (const { actor, pose } of cast.values()) drawDuelStatus(view, actor, pose, arena.middle)
   } finally {
     ctx.restore()
+  }
+  drawDuelTimer(view, result, frame, elapsed)
+  for (const side of ['enemy', 'ally'] as const) {
+    const end = duelScreenSide(roleOf(result), side)
+    drawDuelBoard(view, frame, side, arena[end], end === 'bottom')
   }
 }
