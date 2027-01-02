@@ -2,6 +2,7 @@ import { drawDuelGround } from '../src/art/index.js'
 import { duel } from '../src/combat/duel.js'
 import { species, type Member } from '../src/game/model.js'
 import { arenaLayout, duelScreenSide, lineupSpot } from '../src/online/duel-layout.js'
+import { attackPose, hitAt } from '../src/online/duel-motion.js'
 import { DuelPlayback } from '../src/online/playback.js'
 import type { DuelResult } from '../src/online/protocol.js'
 import type { View } from '../src/ui/kit.js'
@@ -38,8 +39,42 @@ function checkGrid(): void {
   }
 }
 
+function checkAttack(): void {
+  for (const bottom of [620, 740, 826]) {
+    const arena = arenaLayout({ width: 360, top: 60, bottom })
+    for (const capacity of [1, 5, 7, 10, 12, 20]) {
+      for (const end of ['top', 'bottom'] as const) {
+        const target = lineupSpot(arena, end === 'top' ? 'bottom' : 'top', capacity, 0)
+        for (let slot = 0; slot < capacity; slot++) {
+          const home = lineupSpot(arena, end, capacity, slot)
+          const at = (age: number, still = false) => {
+            const pose = { ...home, home, age, still, opacity: 1, stretch: 1, tilt: 0 }
+            attackPose(pose, target, 48)
+            return pose
+          }
+          const resting = (pose: ReturnType<typeof at>) => pose.centerY === home.centerY &&
+            pose.centerX === home.centerX && pose.stretch === 1 && pose.tilt === 0
+          check(resting(at(30)) && resting(at(390)), '错峰出手前和下一拍前必须归位')
+          check(resting(at(hitAt, true)), '减弱动效应取消蓄力和突进')
+          check(at(84).stretch < 0.8, '出手前应有明显的下蹲蓄力')
+          const strike = at(hitAt)
+          check(at(hitAt + 20).centerY === strike.centerY, '命中时应短暂停顿')
+          if (home.front) {
+            const advance = (strike.centerY - home.centerY) * (end === 'top' ? 1 : -1)
+            check(advance >= Math.min(13, home.size * 0.8), '前排应向对手明显突进')
+            check(end === 'top' ? strike.centerY + home.size / 2 + 24 < arena.middle
+              : strike.centerY - home.size / 2 - 18 > arena.middle, '双方状态不应越过中线')
+          }
+          check(Math.abs(strike.centerX - home.centerX) + home.size / 2 < home.pitch / 2, '突进不得挤占相邻列')
+        }
+      }
+    }
+  }
+}
+
 export function checkArena(view: View, labels: string[]): void {
   checkGrid()
+  checkAttack()
   labels.length = 0
   drawDuelGround(view.ctx, arenaLayout(view), view.height)
   check(labels.length === 0, '互战背景不应承载阵营文字')
@@ -69,5 +104,5 @@ export function checkArena(view: View, labels: string[]): void {
     render(40000)
     check(labels.includes(clock), '恢复后应忽略设置期间经过的时间')
   }
-  console.log('竞技场检查通过，含短屏、满编、召唤物、攻守回放、设置暂停')
+  console.log('竞技场检查通过，含短屏、满编、召唤物、攻守回放、设置暂停、出手回位和减弱动效')
 }

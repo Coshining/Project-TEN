@@ -4,6 +4,7 @@ import type { Frame, Unit } from '../combat/types.js'
 import type { Actor } from '../ui/battle/sequence.js'
 import type { View } from '../ui/kit.js'
 import type { DuelPose } from './duel-layout.js'
+import { hitAt } from './duel-motion.js'
 import type { DuelResult, VictoryResult } from './protocol.js'
 import { verdict } from './screens/labels.js'
 
@@ -117,12 +118,26 @@ export function drawDuelStatus(view: View, actor: Actor, pose: DuelPose, middle:
     const lift = centerY > middle ? Math.min(0, offset) : 0
     statusBadge(view, unit, x, centerY + lift - size / 2 - 10, pitch)
   }
-  if ((!damage && !blocked) || pose.age >= 480 || (!pose.still && pose.age < 135)) return
+  if ((!damage && !blocked) || pose.age >= 480) return
   const label = [blocked ? `盾−${blocked}` : '', damage ? `−${damage}` : ''].filter(Boolean).join(' ')
-  const rise = pose.still ? 0 : Math.min(size * 0.25, (pose.age - 135) / 20)
   const width = Math.min(62, pitch - 4)
-  view.panel(x - width / 2, y - rise - 10, width, 20, blocked ? '#c7f5ff' : '#fff1be', 9)
-  view.text(label, x, y - rise, 15, damage ? '#af2f1e' : '#125e97', width - 6)
+  if (pose.still) {
+    view.panel(x - width / 2, centerY - 10, width, 20, blocked ? '#c7f5ff' : '#fff1be', 9)
+    view.text(label, x, centerY, 15, damage ? '#af2f1e' : '#125e97', width - 6)
+    return
+  }
+  const elapsed = pose.age - hitAt - 45
+  if (elapsed < 0) return
+  const pop = Math.sin(Math.min(1, elapsed / 135) * Math.PI)
+  const rise = Math.min(Math.max(0, size / 2 - 10), elapsed / 6)
+  const font = (damage && blocked ? 16 : actor.heavy ? 23 : 20) + 4 * pop
+  const fg = damage ? actor.heavy ? '#ffce21' : '#fff6c6' : '#bffaff'
+  const edge = damage ? '#9f291f' : '#145286'
+  const { ctx } = view
+  ctx.save()
+  ctx.globalAlpha *= Math.min(1, (480 - pose.age) / 75)
+  view.text(label, x, centerY - rise, font, fg, width - 6, edge, 4)
+  ctx.restore()
 }
 
 export function duelButton(view: View, label: string, skip: boolean, action: () => void): void {

@@ -6,6 +6,7 @@ import type { Actor } from '../ui/battle/sequence.js'
 import type { View } from '../ui/kit.js'
 import { drawDuelBoard, drawDuelStatus, drawDuelTimer } from './duel-ui.js'
 import { arenaLayout, duelScreenSide, lineupSpot, type Arena, type DuelPose } from './duel-layout.js'
+import { attackEffects, attackPose, hitAt } from './duel-motion.js'
 import type { DuelResult, VictoryResult } from './protocol.js'
 
 type Side = Unit['side']
@@ -62,7 +63,7 @@ function actors(frame: Frame, teams: Record<Side, Formation>): Map<number, Actor
     const slot = team.slots.get(unit.id) ?? 0
     const member = unit.summon === '幼崽' ? undefined : team.owners.get(unit.owner)
     cast.set(unit.id, {
-      unit, slot, member, delay: Math.min(108, Math.floor(slot / 3) * 32),
+      unit, slot, member, delay: 0,
       damage: 0, blocked: 0, granted: 0, heavy: false,
     })
   }
@@ -85,6 +86,10 @@ function actors(frame: Frame, teams: Record<Side, Formation>): Map<number, Actor
   for (const id of frame.attackers) {
     const source = cast.get(id)
     if (source) source.target ??= targets.get(source.unit.side)
+  }
+  const order = { ally: 0, enemy: 0 }
+  for (const actor of cast.values()) {
+    if (actor.target !== undefined) actor.delay = Math.min(48, Math.floor(order[actor.unit.side]++ / 3) * 16)
   }
   return cast
 }
@@ -129,24 +134,16 @@ function animate({ actor, pose }: Cast, cast: Map<number, Cast>): void {
     pose.size = Math.max(6, pose.size * (1 - remaining * 0.78))
   }
   const target = actor.target === undefined ? undefined : cast.get(actor.target)?.pose.home
-  if (target) {
-    const horizontal = target.centerX - home.centerX
-    const vertical = target.centerY - home.centerY
-    const distance = Math.max(1, Math.hypot(horizontal, vertical))
-    const dash = pulse(age - actor.delay - 38, 246)
-    const spring = pulse(age - actor.delay, 64)
-    const travel = (dash * home.reach - spring * 3) / distance
-    const space = (home.pitch - home.size) * 0.45
-    pose.centerX += Math.max(-space, Math.min(space, horizontal * travel))
-    pose.centerY += vertical * travel
-    pose.tilt = Math.sign(horizontal || vertical) * 0.17 * dash
-    pose.stretch += 0.1 * dash - 0.13 * spring
-  }
+  if (target) attackPose(pose, target, actor.delay)
   if (actor.attacker !== undefined) {
-    const recoil = pulse(age - 155, 124) - pulse(age - 279, 96) * 0.35
+    const recoil = pulse(age - hitAt, 116) - pulse(age - hitAt - 116, 100) * 0.32
     const source = cast.get(actor.attacker)?.pose.home
-    if (source) pose.centerY += Math.sign(home.centerY - source.centerY) * 4 * recoil
-    pose.stretch -= 0.16 * recoil
+    if (source) {
+      const direction = Math.sign(home.centerY - source.centerY)
+      pose.centerY += direction * Math.min(9, home.size * 0.2) * recoil
+      pose.tilt -= direction * 0.18 * recoil
+    }
+    pose.stretch -= 0.26 * recoil
   }
   if (!actor.unit.hp) {
     const fall = Math.max(0, Math.min(1, (age - 210) / 220))
@@ -197,10 +194,9 @@ export function drawDuel(view: View, result: Encounter, elapsedMs: number, reduc
     ctx.beginPath()
     ctx.rect(0, arena.top + 27, width, arena.bottom - arena.top - 54)
     ctx.clip()
-    for (const entry of cast.values()) {
-      animate(entry, cast)
-      sprite(view, entry)
-    }
+    for (const entry of cast.values()) animate(entry, cast)
+    if (!reducedMotion) attackEffects(ctx, cast, age, width)
+    for (const entry of cast.values()) sprite(view, entry)
     for (const { actor, pose } of cast.values()) drawDuelStatus(view, actor, pose, arena.middle)
   } finally {
     ctx.restore()

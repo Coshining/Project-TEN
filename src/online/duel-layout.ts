@@ -38,6 +38,8 @@ export function lineupSpot(arena: Arena, end: End, capacity: number, slot: numbe
   const centerY = arena.middle + (end === 'top' ? -distance : distance) - 4
   const size = Math.max(12, Math.min(rows === 1 ? 90 : 55, pitch * 0.8, rowHeight - 44))
   const front = row === 0
-  const reach = front ? Math.min(arena.circle - 2, size * 0.36) : Math.min(size * 0.12, 6)
+  // 前排可借用中圈和单排多出的空白，后排须给前排状态留位。
+  const slack = Math.max(0, (rowHeight - size - 44) / 2)
+  const reach = front ? Math.min(arena.circle + slack, size * 0.85) : Math.min(10 + slack, size * 0.32)
   return { centerX, centerY, size, pitch, reach, front }
 }
