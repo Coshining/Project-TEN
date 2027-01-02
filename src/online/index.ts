@@ -16,6 +16,7 @@ import { blindTitle } from './screens/labels.js'
 import { Lobby } from './screens/lobby.js'
 import { drawRescue } from './screens/rescue.js'
 import { showVictoryBoard } from './victory/screen.js'
+import { resultTarget } from './share/targets.js'
 
 export class Online {
   private readonly sync = new CloudProgress()
@@ -147,23 +148,20 @@ export class Online {
     })
   }
 
-  private shareTarget(): { game: Game; kind: 'arena' | 'rescue' } | undefined {
-    if (!this.available() || this.competitive || this.replaying) return
-    const { game, history, phase } = this.session
-    const final = history[history.length - 1]
-    if (phase !== 'result' || game.count !== 10 || final?.stage !== 10) return
-    const kind = final.battle.result === '胜利' ? 'arena' : 'rescue'
-    return { game, kind }
+  private resultTarget(kind: 'arena' | 'rescue'): { game: Game; valid: () => boolean } | undefined {
+    return resultTarget(this.session, !this.uncertain, this.competitive, this.replaying, kind)
   }
 
   public shareResult(): void {
-    const target = this.shareTarget()
-    if (!target) return
-    if (target.kind !== 'arena') return this.lobby.shareResult(target.game, 'rescue')
-    const valid = () => this.session.game === target.game && this.session.phase === 'result' &&
-      !this.competitive && !this.replaying
-    const share = () => this.lobby.shareResult(target.game, 'arena')
-    this.shareName.request(this.modal, valid, share)
+    const rescue = this.resultTarget('rescue')
+    if (rescue) return this.lobby.shareResult(rescue.game, 'rescue')
+    const arena = this.resultTarget('arena')
+    if (arena) this.lobby.shareResult(arena.game, 'arena')
+  }
+
+  public promptVictoryName(): void {
+    const arena = this.resultTarget('arena')
+    if (arena) this.shareName.prompt(this.modal, arena.valid, arena.game.id)
   }
 
   menu(): void {
@@ -260,6 +258,7 @@ export class Online {
     this.finals = undefined
     this.fresh = false
     this.uncertain = false
+    this.shareName.forgetPrompt()
     this.entry = entry
     if (!entry) this.resumeOriginal = undefined
     const kind = entry?.ticket.kind

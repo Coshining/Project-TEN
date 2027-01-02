@@ -4,6 +4,7 @@ import { createWechatNameButton, readWechatName, userInfoScope, type NameButton 
 
 export class ShareName {
   private resolved = false
+  private promptedGame?: string
   private pending?: { current(): boolean; cancel(): void }
 
   constructor(private readonly save: (displayName: string) => Promise<{ displayName?: string }> =
@@ -12,6 +13,10 @@ export class ShareName {
   cancel(): void {
     this.pending?.cancel()
     this.pending = undefined
+  }
+
+  forgetPrompt(): void {
+    this.promptedGame = undefined
   }
 
   checkClosed(): void {
@@ -42,9 +47,12 @@ export class ShareName {
       if (displayName) {
         try {
           const board = await this.save(displayName)
-          if (request.current()) this.resolved = board.displayName === displayName
+          if (request.current() && board.displayName !== displayName) {
+            console.warn('[ten:share] victoryName returned a different display name')
+          }
         } catch { console.warn('[ten:share] victoryName failed') }
-      } else this.resolved = true
+      }
+      this.resolved = true
       if (!request.current()) return
       this.cancel()
       share()
@@ -66,5 +74,11 @@ export class ShareName {
       { label: '暂不授权', run: () => void finish() },
     ])
     page = modal.currentPage()
+  }
+
+  async prompt(modal: Modal, valid: () => boolean, gameId: string): Promise<void> {
+    if (this.promptedGame === gameId || this.resolved || this.pending || modal.visible) return
+    this.promptedGame = gameId
+    await this.request(modal, valid, () => {})
   }
 }

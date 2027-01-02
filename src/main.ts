@@ -60,6 +60,7 @@ function resultMenu(): EndMenu {
     menu.share = () => online.shareResult()
     if (won) menu.board = () => online.victoryBoard()
   }
+  if (won && cloudEnabled) online.promptVictoryName()
   menu.party = party.phase ? { label: '已有狂欢', run: existingParty } : ads.update(game, won, village.ready(game))
   return menu
 }
