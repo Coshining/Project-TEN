@@ -156,11 +156,46 @@ function waves(context: CanvasRenderingContext2D, width: number, top: number, he
   context.restore()
 }
 
+function crest(context: CanvasRenderingContext2D, centerX: number, centerY: number): void {
+  context.save()
+  context.lineJoin = 'round'
+  context.fillStyle = gold
+  context.strokeStyle = ink
+  context.lineWidth = 2.5
+  for (const side of [-1, 1] as const) {
+    context.beginPath()
+    context.moveTo(centerX + side * 4, centerY - 11)
+    context.lineTo(centerX + side * 20, centerY - 3)
+    context.lineTo(centerX + side * 4, centerY + 7)
+    context.closePath()
+    context.fill()
+    context.stroke()
+  }
+  context.beginPath()
+  context.moveTo(centerX - 7, centerY - 5)
+  context.lineTo(centerX, centerY - 11)
+  context.lineTo(centerX + 7, centerY - 5)
+  context.closePath()
+  context.fillStyle = defender
+  context.fill()
+  context.stroke()
+  context.beginPath()
+  context.moveTo(centerX - 7, centerY + 7)
+  context.lineTo(centerX, centerY + 1)
+  context.lineTo(centerX + 7, centerY + 7)
+  context.closePath()
+  context.fillStyle = attacker
+  context.fill()
+  context.stroke()
+  context.restore()
+}
+
 function river(context: CanvasRenderingContext2D, width: number, riverTop: number, height: number): void {
   const riverBottom = riverTop + height
   context.fillStyle = wash(context, riverTop, riverBottom, ['#ddf9ec', '#72d6d1', '#2f8794'])
   context.fillRect(0, riverTop, width, height)
   waves(context, width, riverTop, height)
+  crest(context, width / 2, riverTop + height / 2)
 
   context.fillStyle = ink
   context.fillRect(0, riverTop - 4, width, 7)
@@ -168,37 +203,6 @@ function river(context: CanvasRenderingContext2D, width: number, riverTop: numbe
   context.fillStyle = gold
   context.fillRect(0, riverTop - 1, width, 2)
   context.fillRect(0, riverBottom, width, 2)
-
-  const centerY = riverTop + height / 2
-  const size = Math.max(25, Math.min(31, width * 0.085))
-  context.save()
-  context.textAlign = 'center'
-  context.textBaseline = 'middle'
-  context.lineJoin = 'round'
-  context.font = `bold ${size}px sans-serif`
-  context.strokeStyle = ink
-  context.lineWidth = 7
-  context.fillStyle = '#fff8da'
-  for (const [text, x] of [['楚河', width * 0.265], ['汉界', width * 0.735]] as const) {
-    context.strokeText(text, x, centerY + 1)
-    context.fillText(text, x, centerY + 1)
-  }
-  context.beginPath()
-  context.arc(width / 2, centerY, 20, 0, Math.PI * 2)
-  context.fillStyle = gold
-  context.fill()
-  context.lineWidth = 2.5
-  context.stroke()
-  context.beginPath()
-  context.arc(width / 2, centerY, 15, 0, Math.PI * 2)
-  context.fillStyle = defender
-  context.fill()
-  context.lineWidth = 1.5
-  context.stroke()
-  context.fillStyle = '#fff8da'
-  context.font = 'bold 15px sans-serif'
-  context.fillText('战', width / 2, centerY + 1)
-  context.restore()
 }
 
 export function drawDuelGround(
