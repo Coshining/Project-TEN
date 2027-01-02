@@ -1,5 +1,6 @@
 node_modules/
 dist/
 logs/
+/.filing-*
 /config/wechat.local.json
 /.cloudbase/project.json
