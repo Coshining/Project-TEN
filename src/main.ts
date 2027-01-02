@@ -21,7 +21,7 @@ const audio = new AudioBus()
 const view = new View()
 const modal = new Modal(() => view.block())
 const session = new Session(audio, modal)
-const settings = new Settings()
+const settings = new Settings(modal, audio)
 const endScreen = new EndScreen(modal)
 const online = new Online(session, modal, audio)
 const village = new Village(modal, online.save)
@@ -31,6 +31,7 @@ const ads = new Ads(modal, navigation.startParty)
 let hiddenAt: number | undefined
 let backgroundMs = 0
 let framePending = false
+let modalWasVisible = false
 
 session.onCommit = game => {
   online.commit(game)
@@ -138,9 +139,15 @@ function frame(): void {
   framePending = false
   if (hiddenAt !== undefined) return
   view.begin()
+  // 回放每帧都会重建计时基准，关闭弹窗的第一帧也要跳过时间差。
+  if (modal.visible || modalWasVisible) {
+    if (session.phase === 'battle') session.pause()
+    party.pause()
+  }
+  modalWasVisible = modal.visible
   drawScene(Date.now())
+  settings.draw(view, navigation.home ? undefined : navigation.goHome)
   modal.draw(view)
-  settings.draw(view, audio, navigation.home && !modal.visible ? undefined : navigation.goHome)
   scheduleFrame()
 }
 

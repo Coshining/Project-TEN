@@ -1,5 +1,6 @@
 import { View } from '../src/ui/kit.js'
 import { Modal } from '../src/ui/modal.js'
+import { Settings } from '../src/ui/settings.js'
 import { ShareName } from '../src/online/platform/share-name.js'
 import { checkWechatFriends } from './wechat-friends.js'
 import { allocate, begin, settle } from '../src/game/rules.js'
@@ -81,6 +82,60 @@ touch('start', 180, 686)
 touch('end', 180, 686)
 check(action === 1, '固定按钮不可点击')
 console.log('界面交互检查通过，跨帧滚动、轻点、固定操作均有效')
+
+async function checkSettings(): Promise<void> {
+  const preferences = new Map<string, boolean>()
+  Object.assign(globalThis, { wx: {
+    getStorageSync: (key: string) => preferences.get(key),
+    setStorageSync: (key: string, value: boolean) => preferences.set(key, value),
+  } })
+  // 音频模块在加载时读取微信接口。
+  const { AudioBus } = await import('../src/audio/index.js')
+  const audio = new AudioBus()
+  const settings = new Settings(modal, audio)
+  const y = view.top + 24
+  let homes = 0
+  let timer = 0
+  const render = (atHome = false) => {
+    labels.length = 0
+    view.begin()
+    view.hit(110, view.top, 140, 48, () => { timer++ })
+    settings.draw(view, atHome ? undefined : () => { homes++ })
+    modal.draw(view)
+  }
+  const tap = (x: number, top: number) => {
+    touch('start', x, top)
+    touch('end', x, top)
+    render()
+  }
+  modal.close()
+  render()
+  check(!labels.length, '常驻按钮不应显示设置项文字')
+  tap(110, y)
+  tap(28, y)
+  check(timer === 1 && homes === 1 && !modal.visible, '倒计时和返回首页点击区应独立')
+  render(true)
+  tap(74, y)
+  check(modal.visible && ['设置', '音乐', '音效', '减弱动效'].every(label => labels.includes(label)), '首页齿轮应打开统一设置')
+  const current = modal.currentPage()
+  tap(28, y)
+  tap(74, y)
+  check(homes === 1 && current(), '弹窗期间不得触发顶部按钮')
+  tap(280, 364)
+  check(!audio.music && audio.sound && !settings.reducedMotion, '音乐开关应独立生效')
+  tap(100, 424)
+  check(!audio.music && !audio.sound && !settings.reducedMotion, '音效整行应可点击')
+  tap(280, 484)
+  check(settings.reducedMotion && current(), '切换减弱动效应保留弹窗')
+  tap(302, 292)
+  check(!modal.visible, '设置应可关闭')
+  const restored = new AudioBus()
+  check(!restored.music && !restored.sound && new Settings(modal, restored).reducedMotion, '三项偏好应跨实例保存')
+  tap(95, y + 21)
+  check(modal.visible, '齿轮点击区应覆盖 44 × 44')
+  modal.close()
+  console.log('统一设置检查通过，入口、独立开关、弹窗隔离与偏好恢复均有效')
+}
 
 type Profile = { errMsg?: string; userInfo?: { nickName: string } }
 type Read = { success: (result: Profile) => void; fail: () => void; withCredentials: boolean }
@@ -195,6 +250,7 @@ function play(targets: number[]) {
 const ticket: DailyConfig = { date: '2026-12-23', version: '0.3.0', seed: 2, rule: '' }
 
 async function checkDailySync(): Promise<void> {
+  await checkSettings()
   await checkShareName()
   console.log('分享挑战昵称检查通过：原生按钮、昵称读取、拒绝与降级')
   await checkWechatFriends()

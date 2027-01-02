@@ -1,7 +1,7 @@
-import { frame } from '../art/brush.js'
+import { type Brush, type Painter, frame, ink } from '../art/brush.js'
 import type { AudioBus } from '../audio/index.js'
-import { cottage } from '../home/icons.js'
 import type { View } from './kit.js'
+import type { Modal, ModalRow } from './modal.js'
 
 declare const wx: {
   getStorageSync(key: string): unknown
@@ -9,7 +9,7 @@ declare const wx: {
 }
 
 const motionKey = 'project-ten:reduced-motion'
-const ink = '#48291c'
+const paper = '#fffbed'
 
 function readMotion(): boolean {
   try {
@@ -50,34 +50,43 @@ function speaker(ctx: CanvasRenderingContext2D): void {
   }
 }
 
-function homeButton(view: View, home: () => void): void {
-  const top = view.top + 2
-  view.panel(8, top + 1, 44, 42, '#fff6dc', 16)
-  frame(view.ctx, pen => pen.layer(30, top + 22, 0.88, cottage))
-  view.hit(8, top, 44, 44, home)
+function house(pen: Brush): void {
+  pen.shape(paper, 2.2, [-8,8], [-8,-2], [0,-9], [8,-2], [8,8])
+  pen.line(ink, 2, [-2.5,8], [-2.5,0], [2.5,0], [2.5,8])
 }
 
-function channelButton(view: View, audio: AudioBus, channel: 'music' | 'sound', left: number, width: number): void {
-  const { ctx } = view
-  const top = view.top + 2
-  const enabled = audio[channel]
-  const music = channel === 'music'
-  const fill = enabled ? '#ffcf42' : '#f2e3c9'
-  view.panel(left, top + 2, width, 40, '#fff6dc', 20)
-  view.panel(left, top + 1, 42, 42, fill, 21)
+function gear(pen: Brush): void {
+  pen.shape(paper, 2, [-2,-9], [2,-9], [2.5,-6.5], [4.5,-5.5], [7,-6], [9,-3], [7,-1],
+    [7,1], [9,3], [7,6], [4.5,5.5], [2.5,6.5], [2,9], [-2,9], [-2.5,6.5], [-4.5,5.5],
+    [-7,6], [-9,3], [-7,1], [-7,-1], [-9,-3], [-7,-6], [-4.5,-5.5], [-2.5,-6.5])
+  pen.oval(paper, 0, 0, 3, 3, 2)
+}
+
+function roundButton(view: View, x: number, icon: Painter, run: () => void): void {
+  const y = view.top + 24
+  frame(view.ctx, pen => pen.layer(x, y, 1, () => {
+    pen.oval('#dc873f', 0, 2, 18.5, 18.5, 2.2)
+    pen.oval(paper, 0, 0, 18.5, 18.5, 2.2)
+    icon(pen)
+  }))
+  view.hit(x - 22, y - 22, 44, 44, run)
+}
+
+type Icon = (ctx: CanvasRenderingContext2D) => void
+
+function channelIcon(ctx: CanvasRenderingContext2D, icon: Icon, x: number, y: number, enabled: boolean): void {
   ctx.save()
-  ctx.translate(left + 21, top + 22)
+  ctx.translate(x, y)
   ctx.lineCap = 'round'
   ctx.lineWidth = 3
   ctx.strokeStyle = ink
   ctx.fillStyle = ink
-  if (music) note(ctx)
-  else speaker(ctx)
+  icon(ctx)
   if (!enabled) {
     ctx.beginPath()
     ctx.moveTo(-11, -11)
     ctx.lineTo(11, 11)
-    ctx.strokeStyle = fill
+    ctx.strokeStyle = paper
     ctx.lineWidth = 7
     ctx.stroke()
     ctx.strokeStyle = '#ad3624'
@@ -85,14 +94,30 @@ function channelButton(view: View, audio: AudioBus, channel: 'music' | 'sound', 
     ctx.stroke()
   }
   ctx.restore()
-  const label = left + width / 2 + 19
-  view.text(music ? '音乐' : '音效', label, top + 15, 14)
-  view.text(enabled ? '开' : '关', label, top + 30, 12, enabled ? '#2e6740' : '#ad3624')
-  view.hit(left, top, width, 44, () => audio.toggle(channel))
+}
+
+function settingRow(label: string, read: () => boolean, toggle: () => void, icon?: Icon): ModalRow {
+  return {
+    height: 60,
+    draw(view, left, top, width) {
+      const enabled = read()
+      const y = top + 30
+      const right = left + width - 14
+      view.panel(left + 2, y - 24, width - 4, 48, paper)
+      if (icon) channelIcon(view.ctx, icon, left + 30, y, enabled)
+      view.text(label, left + 68, y, 18)
+      view.panel(right - 72, y - 16, 72, 32, enabled ? '#a4ed80' : '#e4d7c5', 16)
+      view.text(enabled ? '开' : '关', right - (enabled ? 50 : 22), y, 16)
+      frame(view.ctx, pen => pen.oval('#fff', right - (enabled ? 17 : 55), y, 12, 12, 2))
+      view.hit(left, y - 24, width, 48, toggle)
+    },
+  }
 }
 
 export class Settings {
   reducedMotion = readMotion()
+
+  constructor(private readonly modal: Modal, private readonly audio: AudioBus) {}
 
   private toggleMotion(): void {
     this.reducedMotion = !this.reducedMotion
@@ -103,15 +128,19 @@ export class Settings {
     }
   }
 
-  draw(view: View, audio: AudioBus, home?: () => void): void {
-    if (home) homeButton(view, home)
-    const left = home ? 59 : 10
-    const width = home ? 82 : 92
-    channelButton(view, audio, 'music', left, width)
-    channelButton(view, audio, 'sound', left + width + 7, width)
-    const label = `减弱动效：${this.reducedMotion ? '开' : '关'}`
-    const motionLeft = left + 2 * (width + 7)
-    view.button(label, motionLeft, view.top + 2, view.width - motionLeft - 8, 44, () => this.toggleMotion(),
-      this.reducedMotion ? '#cceaa4' : '#fff6dc')
+  private readonly open = (): void => {
+    const { audio, modal } = this
+    if (modal.visible) return
+    modal.showRows('设置', [
+      settingRow('音乐', () => audio.music, () => audio.toggle('music'), note),
+      settingRow('音效', () => audio.sound, () => audio.toggle('sound'), speaker),
+      settingRow('减弱动效', () => this.reducedMotion, () => this.toggleMotion()),
+    ])
+  }
+
+  draw(view: View, home?: () => void): void {
+    if (this.modal.visible) return
+    if (home) roundButton(view, 28, house, home)
+    roundButton(view, 74, gear, this.open)
   }
 }
